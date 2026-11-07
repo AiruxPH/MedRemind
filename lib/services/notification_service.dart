@@ -1,0 +1,261 @@
+import 'dart:io';
+import 'package:flutter/foundation.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_local_notifications/flutter_local_notifications.dart';
+import 'package:timezone/data/latest_all.dart' as tz;
+import 'package:timezone/timezone.dart' as tz;
+import '../models/medication.dart';
+
+/// Offline-First Notification and Alarm Service for MedRemind.
+/// Handles Android local notification initialization, Android 13+ permission requests,
+/// and exact daily repeating alarms using `flutter_local_notifications` and `timezone`.
+class NotificationService {
+  // Singleton pattern
+  NotificationService._internal();
+  static final NotificationService instance = NotificationService._internal();
+  factory NotificationService() => instance;
+
+  final FlutterLocalNotificationsPlugin _notificationsPlugin =
+      FlutterLocalNotificationsPlugin();
+
+  bool _isInitialized = false;
+
+  /// High-priority notification channel dedicated to medication alarms and safety alerts
+  static const AndroidNotificationChannel _alarmChannel = AndroidNotificationChannel(
+    'medremind_alarms_channel',
+    'Medication Alarms',
+    description: 'High-priority daily medication alarms and critical overdose safety alerts',
+    importance: Importance.max,
+    playSound: true,
+    enableVibration: true,
+  );
+
+  /// Returns true if a local notifications platform plugin is registered in the current runtime.
+  bool get isPlatformAvailable {
+    try {
+      // Accessing FlutterLocalNotificationsPlatform.instance throws LateInitializationError
+      // if no native platform plugin was registered (e.g. in headless unit tests).
+      // ignore: unnecessary_statements
+      FlutterLocalNotificationsPlatform.instance;
+      return true;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  /// Initializes timezone database and Android notification settings.
+  Future<void> initialize() async {
+    if (_isInitialized) return;
+
+    // 1. Initialize timezone database for exact local scheduling
+    tz.initializeTimeZones();
+    try {
+      final String currentTimeZone = DateTime.now().timeZoneName;
+      tz.setLocalLocation(tz.getLocation(currentTimeZone));
+    } catch (_) {
+      tz.setLocalLocation(tz.local);
+    }
+
+    if (!isPlatformAvailable) {
+      _isInitialized = true;
+      return;
+    }
+
+    // 2. Android specific initialization settings
+    const AndroidInitializationSettings initializationSettingsAndroid =
+        AndroidInitializationSettings('@mipmap/ic_launcher');
+
+    const InitializationSettings initializationSettings = InitializationSettings(
+      android: initializationSettingsAndroid,
+    );
+
+    await _notificationsPlugin.initialize(
+      settings: initializationSettings,
+      onDidReceiveNotificationResponse: (NotificationResponse response) {
+        debugPrint('Notification tapped with payload: ${response.payload}');
+      },
+    );
+
+    // 3. Create high-importance notification channel for Android 8.0+ (API 26+)
+    if (!kIsWeb && Platform.isAndroid) {
+      final androidImplementation = _notificationsPlugin
+          .resolvePlatformSpecificImplementation<AndroidFlutterLocalNotificationsPlugin>();
+      await androidImplementation?.createNotificationChannel(_alarmChannel);
+    }
+
+    _isInitialized = true;
+  }
+
+  /// Explicitly requests 'exact alarm' and 'notification' permissions on Android 13+ (API 33+).
+  /// Returns a map with the granted statuses.
+  Future<Map<String, bool>> requestPermissions() async {
+    if (!isPlatformAvailable || kIsWeb || !Platform.isAndroid) {
+      return {'notifications': true, 'exactAlarms': true};
+    }
+
+    final androidImplementation = _notificationsPlugin
+        .resolvePlatformSpecificImplementation<AndroidFlutterLocalNotificationsPlugin>();
+
+    if (androidImplementation == null) {
+      return {'notifications': false, 'exactAlarms': false};
+    }
+
+    // 1. Request POST_NOTIFICATIONS permission for Android 13+ (API 33+)
+    final bool? notificationsGranted =
+        await androidImplementation.requestNotificationsPermission();
+
+    // 2. Request SCHEDULE_EXACT_ALARM permission for Android 13+ / 14+ (API 33+/34+)
+    final bool? exactAlarmsGranted =
+        await androidImplementation.requestExactAlarmsPermission();
+
+    debugPrint(
+      'Permissions granted -> Notifications: $notificationsGranted, ExactAlarms: $exactAlarmsGranted',
+    );
+
+    return {
+      'notifications': notificationsGranted ?? false,
+      'exactAlarms': exactAlarmsGranted ?? false,
+    };
+  }
+
+  /// Schedules an exact daily alarm based on the medication's scheduled time string.
+  /// 
+  /// Repeats daily at the exact time (`DateTimeComponents.time`) and uses
+  /// `AndroidScheduleMode.exactAllowWhileIdle` so alarms ring even in battery saving / doze modes.
+  Future<void> scheduleMedicationAlarm(Medication med) async {
+    // Ensure service is initialized
+    await initialize();
+
+    if (!isPlatformAvailable) {
+      debugPrint('Local notifications platform not registered in current runtime.');
+      return;
+    }
+
+    // Parse medication time (e.g., "08:00 AM", "2:30 PM", "14:30")
+    final timeOfDay = _parseTimeString(med.scheduledTime);
+    final scheduledDate = _nextInstanceOfTime(timeOfDay.hour, timeOfDay.minute);
+
+    // Generate unique stable notification ID from medication id
+    final int notificationId = med.id.hashCode.abs() % 2147483647;
+
+    // High-contrast, high-priority alarm notification details
+    final AndroidNotificationDetails androidDetails = AndroidNotificationDetails(
+      _alarmChannel.id,
+      _alarmChannel.name,
+      channelDescription: _alarmChannel.description,
+      importance: Importance.max,
+      priority: Priority.high,
+      fullScreenIntent: true,
+      category: AndroidNotificationCategory.alarm,
+      audioAttributesUsage: AudioAttributesUsage.alarm,
+      color: med.isHighRisk ? const Color(0xFFDC2626) : const Color(0xFF0F172A),
+      styleInformation: BigTextStyleInformation(
+        med.isHighRisk
+            ? '⚠️ HIGH-RISK MEDICATION • DOSE LIMIT WARNING\n${med.overdoseWarning}\n\nPrescribed: ${med.dosage}\nInstructions: ${med.instructions}'
+            : 'Dosage: ${med.dosage}\nInstructions: ${med.instructions}',
+        contentTitle: med.isHighRisk
+            ? '⚠️ OVERDOSE WARNING: Time for ${med.name}'
+            : '⏰ Time for ${med.name}',
+        summaryText: med.scheduledTime,
+      ),
+    );
+
+    final NotificationDetails notificationDetails = NotificationDetails(
+      android: androidDetails,
+    );
+
+    final String notificationTitle = med.isHighRisk
+        ? '⚠️ OVERDOSE ALERT: ${med.name}'
+        : '⏰ Medication Reminder: ${med.name}';
+
+    final String notificationBody = med.isHighRisk
+        ? '${med.dosage} - STRICT OVERDOSE LIMIT. Check instructions.'
+        : '${med.dosage} - ${med.instructions}';
+
+    try {
+      await _notificationsPlugin.zonedSchedule(
+        id: notificationId,
+        title: notificationTitle,
+        body: notificationBody,
+        scheduledDate: scheduledDate,
+        notificationDetails: notificationDetails,
+        androidScheduleMode: AndroidScheduleMode.exactAllowWhileIdle,
+        matchDateTimeComponents: DateTimeComponents.time, // Schedules daily recurring alarm
+        payload: med.id,
+      );
+
+      debugPrint(
+        'Successfully scheduled exact daily alarm for ${med.name} at ${timeOfDay.hour}:${timeOfDay.minute} (Next: $scheduledDate)',
+      );
+    } catch (e) {
+      debugPrint('Error scheduling exact alarm for ${med.name}: $e');
+    }
+  }
+
+  /// Cancels an existing medication alarm by its ID.
+  Future<void> cancelMedicationAlarm(String medicationId) async {
+    if (!isPlatformAvailable) return;
+    final int notificationId = medicationId.hashCode.abs() % 2147483647;
+    try {
+      await _notificationsPlugin.cancel(id: notificationId);
+    } catch (e) {
+      debugPrint('Error canceling alarm: $e');
+    }
+  }
+
+  /// Cancels all scheduled alarms.
+  Future<void> cancelAllAlarms() async {
+    if (!isPlatformAvailable) return;
+    try {
+      await _notificationsPlugin.cancelAll();
+    } catch (e) {
+      debugPrint('Error canceling all alarms: $e');
+    }
+  }
+
+  /// Helper to calculate the next occurrence of the specified hour and minute.
+  tz.TZDateTime _nextInstanceOfTime(int hour, int minute) {
+    final tz.TZDateTime now = tz.TZDateTime.now(tz.local);
+    tz.TZDateTime scheduledDate = tz.TZDateTime(
+      tz.local,
+      now.year,
+      now.month,
+      now.day,
+      hour,
+      minute,
+    );
+
+    // If time has already passed today, schedule for tomorrow
+    if (scheduledDate.isBefore(now)) {
+      scheduledDate = scheduledDate.add(const Duration(days: 1));
+    }
+    return scheduledDate;
+  }
+
+  /// Parses diverse time string formats (e.g., "08:00 AM", "8:30 PM", "14:00") into [TimeOfDay].
+  TimeOfDay _parseTimeString(String timeStr) {
+    try {
+      final clean = timeStr.trim().toUpperCase();
+      final isPM = clean.contains('PM');
+      final isAM = clean.contains('AM');
+
+      // Strip letters and keep digits & colon
+      final digitsAndColon = clean.replaceAll(RegExp(r'[^0-9:]'), '');
+      final parts = digitsAndColon.split(':');
+
+      int hour = int.parse(parts[0]);
+      int minute = parts.length > 1 ? int.parse(parts[1]) : 0;
+
+      if (isPM && hour < 12) {
+        hour += 12;
+      } else if (isAM && hour == 12) {
+        hour = 0;
+      }
+
+      return TimeOfDay(hour: hour, minute: minute);
+    } catch (_) {
+      // Default fallback to 8:00 AM if parsing fails
+      return const TimeOfDay(hour: 8, minute: 0);
+    }
+  }
+}

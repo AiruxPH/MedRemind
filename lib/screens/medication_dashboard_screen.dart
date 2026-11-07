@@ -1,0 +1,855 @@
+import 'package:flutter/material.dart';
+import '../data/mock_medications.dart';
+import '../database/database_helper.dart';
+import '../models/medication.dart';
+import '../widgets/medication_card.dart';
+
+/// High-Contrast, Senior-Friendly Medication Dashboard UI Screen.
+/// Fetches, updates, inserts, and deletes medication records directly via
+/// local SQLite storage using [DatabaseHelper].
+class MedicationDashboardScreen extends StatefulWidget {
+  const MedicationDashboardScreen({super.key});
+
+  @override
+  State<MedicationDashboardScreen> createState() =>
+      _MedicationDashboardScreenState();
+}
+
+enum MedicationFilter { all, remaining, taken, highRisk }
+
+class _MedicationDashboardScreenState extends State<MedicationDashboardScreen> {
+  final DatabaseHelper _dbHelper = DatabaseHelper.instance;
+
+  List<Medication> _medications = [];
+  bool _isLoading = true;
+  MedicationFilter _currentFilter = MedicationFilter.all;
+
+  @override
+  void initState() {
+    super.initState();
+    _loadMedications();
+  }
+
+  /// Fetches medication checklist directly from the local SQLite database.
+  /// Seeds initial data from mockMedications on the very first launch if database is empty.
+  Future<void> _loadMedications() async {
+    setState(() => _isLoading = true);
+
+    try {
+      // Seed initial sample medications on first launch if database is empty
+      await _dbHelper.seedIfEmpty(mockMedications);
+
+      // Fetch fresh records from SQLite table
+      final list = await _dbHelper.getAllMedications();
+
+      if (mounted) {
+        setState(() {
+          _medications = list;
+          _isLoading = false;
+        });
+      }
+    } catch (e) {
+      if (mounted) {
+        setState(() => _isLoading = false);
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            backgroundColor: const Color(0xFFDC2626),
+            content: Text(
+              'Failed to read SQLite database: $e',
+              style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold),
+            ),
+          ),
+        );
+      }
+    }
+  }
+
+  int get _takenCount => _medications.where((m) => m.isTaken).length;
+  int get _totalCount => _medications.length;
+  int get _highRiskCount => _medications.where((m) => m.isHighRisk).length;
+  int get _unsyncedCount => _medications.where((m) => !m.isSynced).length;
+
+  List<Medication> get _filteredMedications {
+    switch (_currentFilter) {
+      case MedicationFilter.all:
+        return _medications;
+      case MedicationFilter.remaining:
+        return _medications.where((m) => !m.isTaken).toList();
+      case MedicationFilter.taken:
+        return _medications.where((m) => m.isTaken).toList();
+      case MedicationFilter.highRisk:
+        return _medications.where((m) => m.isHighRisk).toList();
+    }
+  }
+
+  /// Handles checklist toggle and updates the record directly in SQLite.
+  /// Automatically sets `updatedAt` to current timestamp and `isSynced` to false.
+  Future<void> _handleToggleTaken(Medication med) async {
+    final willBeTaken = !med.isTaken;
+
+    if (willBeTaken && med.isHighRisk) {
+      final confirmed = await _showHighRiskSafetyDialog(med);
+      if (confirmed != true) return;
+    }
+
+    final updatedMed = med.copyWith(
+      isTaken: willBeTaken,
+      // Note: _dbHelper.updateMedication will also automatically enforce
+      // updatedAt to current Unix timestamp and isSynced to false!
+      updatedAt: DateTime.now().millisecondsSinceEpoch,
+      isSynced: false,
+    );
+
+    // Persist mutation directly to SQLite database
+    await _dbHelper.updateMedication(updatedMed);
+
+    // Refresh from SQLite to ensure UI is 100% synchronized with local storage
+    await _loadMedications();
+
+    if (!mounted) return;
+
+    ScaffoldMessenger.of(context).hideCurrentSnackBar();
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        backgroundColor: willBeTaken ? const Color(0xFF15803D) : const Color(0xFF0F172A),
+        duration: const Duration(seconds: 3),
+        content: Text(
+          willBeTaken
+              ? '✔ ${med.name} marked as taken. Saved in SQLite.'
+              : '↩ ${med.name} marked as not taken. Saved in SQLite.',
+          style: const TextStyle(
+            fontSize: 16,
+            fontWeight: FontWeight.bold,
+            color: Colors.white,
+          ),
+        ),
+        action: SnackBarAction(
+          label: 'UNDO',
+          textColor: Colors.amberAccent,
+          onPressed: () async {
+            final reverted = med.copyWith(
+              isTaken: !willBeTaken,
+              updatedAt: DateTime.now().millisecondsSinceEpoch,
+              isSynced: false,
+            );
+            await _dbHelper.updateMedication(reverted);
+            await _loadMedications();
+          },
+        ),
+      ),
+    );
+  }
+
+  /// High-contrast safety verification dialog for high-risk medications
+  Future<bool?> _showHighRiskSafetyDialog(Medication med) {
+    return showDialog<bool>(
+      context: context,
+      barrierDismissible: false,
+      builder: (BuildContext ctx) {
+        return AlertDialog(
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(16),
+            side: const BorderSide(color: Color(0xFFDC2626), width: 3),
+          ),
+          backgroundColor: Colors.white,
+          titlePadding: EdgeInsets.zero,
+          title: Container(
+            padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
+            decoration: const BoxDecoration(
+              color: Color(0xFFDC2626),
+              borderRadius: BorderRadius.vertical(top: Radius.circular(13)),
+            ),
+            child: Row(
+              children: const [
+                Icon(Icons.warning_amber_rounded, color: Colors.white, size: 32),
+                SizedBox(width: 10),
+                Expanded(
+                  child: Text(
+                    'High-Risk Drug Check',
+                    style: TextStyle(
+                      color: Colors.white,
+                      fontSize: 20,
+                      fontWeight: FontWeight.w900,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                'You are marking:',
+                style: TextStyle(fontSize: 16, color: Colors.grey.shade700),
+              ),
+              const SizedBox(height: 4),
+              Text(
+                med.name,
+                style: const TextStyle(
+                  fontSize: 22,
+                  fontWeight: FontWeight.bold,
+                  color: Color(0xFF0F172A),
+                ),
+              ),
+              const SizedBox(height: 12),
+              Container(
+                padding: const EdgeInsets.all(12),
+                decoration: BoxDecoration(
+                  color: const Color(0xFFFEF2F2),
+                  borderRadius: BorderRadius.circular(8),
+                  border: Border.all(color: const Color(0xFFF87171), width: 1.5),
+                ),
+                child: Text(
+                  med.overdoseWarning,
+                  style: const TextStyle(
+                    fontSize: 15,
+                    fontWeight: FontWeight.w700,
+                    color: Color(0xFF991B1B),
+                    height: 1.35,
+                  ),
+                ),
+              ),
+              const SizedBox(height: 16),
+              const Text(
+                'Please double check: Have you confirmed this is your EXACT prescribed dose and interval?',
+                style: TextStyle(
+                  fontSize: 16,
+                  fontWeight: FontWeight.w800,
+                  color: Color(0xFF0F172A),
+                ),
+              ),
+            ],
+          ),
+          actionsPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+          actions: [
+            OutlinedButton(
+              onPressed: () => Navigator.of(ctx).pop(false),
+              style: OutlinedButton.styleFrom(
+                side: const BorderSide(color: Color(0xFF64748B), width: 2),
+                padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 14),
+                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+              ),
+              child: const Text(
+                'CANCEL',
+                style: TextStyle(
+                  fontSize: 16,
+                  fontWeight: FontWeight.bold,
+                  color: Color(0xFF334155),
+                ),
+              ),
+            ),
+            ElevatedButton(
+              onPressed: () => Navigator.of(ctx).pop(true),
+              style: ElevatedButton.styleFrom(
+                backgroundColor: const Color(0xFFDC2626),
+                foregroundColor: Colors.white,
+                padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 14),
+                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+              ),
+              child: const Text(
+                'CONFIRM DOSE',
+                style: TextStyle(
+                  fontSize: 16,
+                  fontWeight: FontWeight.w900,
+                ),
+              ),
+            ),
+          ],
+        );
+      },
+    );
+  }
+
+  /// Displays senior-friendly dialog to insert a new medication into SQLite.
+  /// Automatically sets `updatedAt` to current timestamp and `isSynced` to false.
+  Future<void> _showAddMedicationDialog() async {
+    final nameController = TextEditingController();
+    final dosageController = TextEditingController();
+    final timeController = TextEditingController(text: '08:00 AM');
+    final instructionController = TextEditingController();
+
+    await showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.white,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+        side: BorderSide(color: Color(0xFF0F172A), width: 2),
+      ),
+      builder: (ctx) {
+        return Padding(
+          padding: EdgeInsets.only(
+            left: 20,
+            right: 20,
+            top: 24,
+            bottom: MediaQuery.of(ctx).viewInsets.bottom + 24,
+          ),
+          child: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                const Text(
+                  'Add New Medication',
+                  style: TextStyle(
+                    fontSize: 24,
+                    fontWeight: FontWeight.w900,
+                    color: Color(0xFF0F172A),
+                  ),
+                ),
+                const SizedBox(height: 6),
+                const Text(
+                  'Saved locally in SQLite. High-risk drugs automatically receive overdose warnings.',
+                  style: TextStyle(fontSize: 14, color: Color(0xFF64748B), fontWeight: FontWeight.w600),
+                ),
+                const SizedBox(height: 18),
+
+                TextField(
+                  controller: nameController,
+                  style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
+                  decoration: const InputDecoration(
+                    labelText: 'Medication Name (e.g. Painkillers, Cetirizine)',
+                    labelStyle: TextStyle(fontWeight: FontWeight.w700),
+                    border: OutlineInputBorder(borderSide: BorderSide(width: 2)),
+                  ),
+                ),
+                const SizedBox(height: 14),
+
+                TextField(
+                  controller: dosageController,
+                  style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
+                  decoration: const InputDecoration(
+                    labelText: 'Dosage (e.g. 1 Tablet, 500mg)',
+                    labelStyle: TextStyle(fontWeight: FontWeight.w700),
+                    border: OutlineInputBorder(borderSide: BorderSide(width: 2)),
+                  ),
+                ),
+                const SizedBox(height: 14),
+
+                TextField(
+                  controller: timeController,
+                  style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
+                  decoration: const InputDecoration(
+                    labelText: 'Scheduled Time (e.g. 08:00 AM)',
+                    labelStyle: TextStyle(fontWeight: FontWeight.w700),
+                    border: OutlineInputBorder(borderSide: BorderSide(width: 2)),
+                  ),
+                ),
+                const SizedBox(height: 14),
+
+                TextField(
+                  controller: instructionController,
+                  style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
+                  decoration: const InputDecoration(
+                    labelText: 'Instructions (e.g. Take with warm water after food)',
+                    labelStyle: TextStyle(fontWeight: FontWeight.w700),
+                    border: OutlineInputBorder(borderSide: BorderSide(width: 2)),
+                  ),
+                ),
+                const SizedBox(height: 20),
+
+                SizedBox(
+                  height: 56,
+                  child: ElevatedButton(
+                    onPressed: () async {
+                      final name = nameController.text.trim();
+                      if (name.isEmpty) return;
+
+                      final newMed = Medication(
+                        id: 'med_${DateTime.now().millisecondsSinceEpoch}',
+                        name: name,
+                        dosage: dosageController.text.trim().isEmpty ? '1 Tablet' : dosageController.text.trim(),
+                        scheduledTime: timeController.text.trim().isEmpty ? '08:00 AM' : timeController.text.trim(),
+                        instructions: instructionController.text.trim().isEmpty
+                            ? 'Take as prescribed.'
+                            : instructionController.text.trim(),
+                        category: 'Daily',
+                        isTaken: false,
+                        updatedAt: DateTime.now().millisecondsSinceEpoch,
+                        isSynced: false,
+                      );
+
+                      // DatabaseHelper automatically forces updatedAt and isSynced = false on insert
+                      await _dbHelper.insertMedication(newMed);
+                      await _loadMedications();
+
+                      if (ctx.mounted) {
+                        Navigator.of(ctx).pop();
+                      }
+                    },
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: const Color(0xFF0F172A),
+                      foregroundColor: Colors.white,
+                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                    ),
+                    child: const Text(
+                      'SAVE TO LIST',
+                      style: TextStyle(fontSize: 16, fontWeight: FontWeight.w900),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        );
+      },
+    );
+  }
+
+  /// Simulates syncing offline changes by marking records as synced in SQLite
+  Future<void> _syncOfflineChanges() async {
+    for (final med in _medications) {
+      if (!med.isSynced) {
+        await _dbHelper.markAsSynced(med.id);
+      }
+    }
+
+    await _loadMedications();
+
+    if (!mounted) return;
+
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(
+        backgroundColor: Color(0xFF15803D),
+        content: Text(
+          '✔ SQLite records marked as synced with remote server!',
+          style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: Colors.white),
+        ),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final progress = _totalCount == 0 ? 0.0 : _takenCount / _totalCount;
+    final filtered = _filteredMedications;
+
+    return Scaffold(
+      backgroundColor: const Color(0xFFF8FAFC),
+      appBar: AppBar(
+        backgroundColor: const Color(0xFF0F172A),
+        foregroundColor: Colors.white,
+        elevation: 4,
+        toolbarHeight: 70,
+        title: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: const [
+            Text(
+              'MedRemind',
+              style: TextStyle(
+                fontSize: 24,
+                fontWeight: FontWeight.w900,
+                letterSpacing: 0.5,
+              ),
+            ),
+            Text(
+              'SQLite Offline-First Storage',
+              style: TextStyle(
+                fontSize: 14,
+                color: Color(0xFF94A3B8),
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+          ],
+        ),
+        actions: [
+          Padding(
+            padding: const EdgeInsets.only(right: 12.0),
+            child: InkWell(
+              onTap: _unsyncedCount > 0 ? _syncOfflineChanges : null,
+              borderRadius: BorderRadius.circular(10),
+              child: Container(
+                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                decoration: BoxDecoration(
+                  color: _unsyncedCount > 0
+                      ? const Color(0xFFD97706)
+                      : const Color(0xFF16A34A),
+                  borderRadius: BorderRadius.circular(8),
+                  border: Border.all(color: Colors.white, width: 1.5),
+                ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(
+                      _unsyncedCount > 0 ? Icons.sync : Icons.cloud_done,
+                      color: Colors.white,
+                      size: 20,
+                    ),
+                    const SizedBox(width: 6),
+                    Text(
+                      _unsyncedCount > 0 ? 'Sync ($_unsyncedCount)' : 'Synced',
+                      style: const TextStyle(
+                        color: Colors.white,
+                        fontSize: 13,
+                        fontWeight: FontWeight.bold,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ],
+      ),
+      floatingActionButton: FloatingActionButton.extended(
+        onPressed: _showAddMedicationDialog,
+        backgroundColor: const Color(0xFF0F172A),
+        foregroundColor: Colors.white,
+        icon: const Icon(Icons.add, size: 28),
+        label: const Text(
+          'ADD MEDICATION',
+          style: TextStyle(fontWeight: FontWeight.w900, letterSpacing: 0.5),
+        ),
+      ),
+      body: _isLoading
+          ? const Center(
+              child: CircularProgressIndicator(
+                color: Color(0xFF0F172A),
+                strokeWidth: 4,
+              ),
+            )
+          : RefreshIndicator(
+              onRefresh: _loadMedications,
+              child: CustomScrollView(
+                slivers: [
+                  SliverToBoxAdapter(
+                    child: _buildProgressSummaryCard(progress),
+                  ),
+                  if (_highRiskCount > 0)
+                    SliverToBoxAdapter(
+                      child: _buildHighRiskOverviewNotice(),
+                    ),
+                  SliverToBoxAdapter(
+                    child: _buildFilterBar(),
+                  ),
+                  if (filtered.isEmpty)
+                    SliverFillRemaining(
+                      hasScrollBody: false,
+                      child: Center(
+                        child: Padding(
+                          padding: const EdgeInsets.all(24.0),
+                          child: Column(
+                            mainAxisAlignment: MainAxisAlignment.center,
+                            children: [
+                              const Icon(
+                                Icons.done_all_rounded,
+                                size: 72,
+                                color: Color(0xFF16A34A),
+                              ),
+                              const SizedBox(height: 16),
+                              const Text(
+                                'No Medications in this View',
+                                style: TextStyle(
+                                  fontSize: 22,
+                                  fontWeight: FontWeight.w800,
+                                  color: Color(0xFF0F172A),
+                                ),
+                              ),
+                              const SizedBox(height: 8),
+                              Text(
+                                'Tap "+ ADD MEDICATION" below to insert records into SQLite.',
+                                style: TextStyle(
+                                  fontSize: 16,
+                                  color: Colors.grey.shade700,
+                                  fontWeight: FontWeight.w500,
+                                ),
+                                textAlign: TextAlign.center,
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    )
+                  else
+                    SliverList(
+                      delegate: SliverChildBuilderDelegate(
+                        (context, index) {
+                          final med = filtered[index];
+                          return Dismissible(
+                            key: ValueKey(med.id),
+                            direction: DismissDirection.endToStart,
+                            background: Container(
+                              alignment: Alignment.centerRight,
+                              padding: const EdgeInsets.only(right: 24),
+                              color: const Color(0xFFDC2626),
+                              child: const Row(
+                                mainAxisAlignment: MainAxisAlignment.end,
+                                children: [
+                                  Icon(Icons.delete_forever, color: Colors.white, size: 30),
+                                  SizedBox(width: 8),
+                                  Text(
+                                    'DELETE',
+                                    style: TextStyle(
+                                      color: Colors.white,
+                                      fontWeight: FontWeight.w900,
+                                      fontSize: 16,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                            confirmDismiss: (direction) async {
+                              return await showDialog<bool>(
+                                context: context,
+                                builder: (ctx) => AlertDialog(
+                                  title: const Text('Delete from SQLite?'),
+                                  content: Text('Are you sure you want to delete ${med.name}?'),
+                                  actions: [
+                                    TextButton(
+                                      onPressed: () => Navigator.of(ctx).pop(false),
+                                      child: const Text('CANCEL'),
+                                    ),
+                                    ElevatedButton(
+                                      style: ElevatedButton.styleFrom(
+                                        backgroundColor: const Color(0xFFDC2626),
+                                        foregroundColor: Colors.white,
+                                      ),
+                                      onPressed: () => Navigator.of(ctx).pop(true),
+                                      child: const Text('DELETE'),
+                                    ),
+                                  ],
+                                ),
+                              );
+                            },
+                            onDismissed: (_) async {
+                              await _dbHelper.deleteMedication(med.id);
+                              await _loadMedications();
+                            },
+                            child: MedicationCard(
+                              medication: med,
+                              onToggleTaken: () => _handleToggleTaken(med),
+                            ),
+                          );
+                        },
+                        childCount: filtered.length,
+                      ),
+                    ),
+                  const SliverToBoxAdapter(
+                    child: SizedBox(height: 80), // Spacing for FAB
+                  ),
+                ],
+              ),
+            ),
+    );
+  }
+
+  Widget _buildProgressSummaryCard(double progress) {
+    return Container(
+      margin: const EdgeInsets.fromLTRB(16, 16, 16, 10),
+      padding: const EdgeInsets.all(20),
+      decoration: BoxDecoration(
+        color: const Color(0xFF0F172A),
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: const Color(0xFF334155), width: 2),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withValues(alpha: 0.12),
+            blurRadius: 10,
+            offset: const Offset(0, 4),
+          ),
+        ],
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Wrap(
+            alignment: WrapAlignment.spaceBetween,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            spacing: 8,
+            runSpacing: 6,
+            children: [
+              const Text(
+                'TODAY’S PROGRESS',
+                style: TextStyle(
+                  color: Color(0xFF38BDF8),
+                  fontSize: 14,
+                  fontWeight: FontWeight.w900,
+                  letterSpacing: 1.2,
+                ),
+              ),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                decoration: BoxDecoration(
+                  color: Colors.white.withValues(alpha: 0.1),
+                  borderRadius: BorderRadius.circular(6),
+                ),
+                child: const Text(
+                  'SQLite Local Database',
+                  style: TextStyle(
+                    color: Colors.white70,
+                    fontSize: 12,
+                    fontWeight: FontWeight.bold,
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          Row(
+            children: [
+              Text(
+                '$_takenCount of $_totalCount',
+                style: const TextStyle(
+                  color: Colors.white,
+                  fontSize: 34,
+                  fontWeight: FontWeight.w900,
+                ),
+              ),
+              const SizedBox(width: 12),
+              const Flexible(
+                child: Text(
+                  'Medications Taken',
+                  style: TextStyle(
+                    color: Color(0xFFE2E8F0),
+                    fontSize: 18,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 14),
+          ClipRRect(
+            borderRadius: BorderRadius.circular(10),
+            child: LinearProgressIndicator(
+              value: progress,
+              minHeight: 14,
+              backgroundColor: const Color(0xFF334155),
+              valueColor: const AlwaysStoppedAnimation<Color>(Color(0xFF22C55E)),
+            ),
+          ),
+          const SizedBox(height: 8),
+          Text(
+            progress == 1.0 && _totalCount > 0
+                ? '🌟 All medications completed for today!'
+                : '${(_totalCount - _takenCount)} remaining for the day.',
+            style: const TextStyle(
+              color: Color(0xFFCBD5E1),
+              fontSize: 15,
+              fontWeight: FontWeight.w700,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildHighRiskOverviewNotice() {
+    return Container(
+      margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: const Color(0xFFFEF2F2),
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: const Color(0xFFDC2626), width: 2),
+      ),
+      child: Row(
+        children: [
+          const Icon(
+            Icons.crisis_alert_rounded,
+            color: Color(0xFFDC2626),
+            size: 30,
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  'SAFETY REMINDER: $_highRiskCount High-Risk Drugs',
+                  style: const TextStyle(
+                    color: Color(0xFF991B1B),
+                    fontSize: 15,
+                    fontWeight: FontWeight.w900,
+                  ),
+                ),
+                const SizedBox(height: 2),
+                const Text(
+                  'Medications matching Painkillers or Cetirizine carry critical overdose warnings. Check cards below.',
+                  style: TextStyle(
+                    color: Color(0xFF7F1D1D),
+                    fontSize: 13,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildFilterBar() {
+    return SingleChildScrollView(
+      scrollDirection: Axis.horizontal,
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+      child: Row(
+        children: [
+          _buildFilterChip('All ($_totalCount)', MedicationFilter.all),
+          const SizedBox(width: 8),
+          _buildFilterChip('To Take (${_totalCount - _takenCount})', MedicationFilter.remaining),
+          const SizedBox(width: 8),
+          _buildFilterChip('Completed ($_takenCount)', MedicationFilter.taken),
+          const SizedBox(width: 8),
+          _buildFilterChip(
+            '⚠️ High-Risk ($_highRiskCount)',
+            MedicationFilter.highRisk,
+            isWarningChip: true,
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildFilterChip(String label, MedicationFilter filter, {bool isWarningChip = false}) {
+    final isSelected = _currentFilter == filter;
+
+    Color bg;
+    Color border;
+    Color text;
+
+    if (isSelected) {
+      if (isWarningChip) {
+        bg = const Color(0xFFDC2626);
+        border = const Color(0xFF991B1B);
+        text = Colors.white;
+      } else {
+        bg = const Color(0xFF0F172A);
+        border = Colors.black;
+        text = Colors.white;
+      }
+    } else {
+      bg = Colors.white;
+      border = isWarningChip ? const Color(0xFFF87171) : const Color(0xFF94A3B8);
+      text = isWarningChip ? const Color(0xFFB91C1C) : const Color(0xFF1E293B);
+    }
+
+    return InkWell(
+      onTap: () {
+        setState(() {
+          _currentFilter = filter;
+        });
+      },
+      borderRadius: BorderRadius.circular(24),
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+        decoration: BoxDecoration(
+          color: bg,
+          borderRadius: BorderRadius.circular(24),
+          border: Border.all(color: border, width: 2),
+        ),
+        child: Text(
+          label,
+          style: TextStyle(
+            color: text,
+            fontSize: 15,
+            fontWeight: FontWeight.w800,
+          ),
+        ),
+      ),
+    );
+  }
+}
