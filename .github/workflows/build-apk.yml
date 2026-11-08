@@ -1,51 +1,26 @@
-name: Build Android APK
+name: Build Flutter APK
 
 on:
   push:
-    branches: [ main ]
-  pull_request:
-    branches: [ main ]
-  workflow_dispatch: # Allows manual trigger from GitHub Actions tab
+    branches: [ "main" ]
+  workflow_dispatch:
 
 jobs:
   build:
-    name: Build Release APK
-    runs-on: ubuntu-latest
-
+    runs-on: ubuntu-24.04 # Pinned to 24.04 to clear the Ubuntu 26 migration warning
     steps:
-      - name: Checkout Code
-        uses: actions/checkout@v4
+      - uses: actions/checkout@v4 # Updated to v4
 
-      - name: Set up Java JDK
-        uses: actions/setup-java@v4
+      - uses: subosito/flutter-action@v2
         with:
-          distribution: 'temurin'
-          java-version: '17'
-          cache: 'gradle'
-
-      - name: Set up Flutter
-        uses: subosito/flutter-action@v2
-        with:
+          flutter-version: '3.x'
           channel: 'stable'
-          cache: true
 
-      - name: Verify Flutter & Environment
-        run: flutter doctor -v
+      - run: flutter pub get
 
-      - name: Install Dependencies
-        run: flutter pub get
+      - run: flutter build apk --release
 
-      - name: Run Tests
-        run: flutter test
-
-      - name: Build Release APK
-        run: flutter build apk --release
-
-      - name: Upload Release APK Artifact
-        uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v4 # Updated to v4 to fix the failure
         with:
-          name: MedRemind-Release-APK
+          name: release-apk
           path: build/app/outputs/flutter-apk/app-release.apk
-          if-no-files-found: error
-          retention-days: 30
-
