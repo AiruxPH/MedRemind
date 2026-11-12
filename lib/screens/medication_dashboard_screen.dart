@@ -55,7 +55,7 @@ class _MedicationDashboardScreenState extends State<MedicationDashboardScreen> {
           SnackBar(
             backgroundColor: const Color(0xFFDC2626),
             content: Text(
-              'Failed to read SQLite database: $e',
+              'Failed to load medications: $e',
               style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold),
             ),
           ),
@@ -115,8 +115,8 @@ class _MedicationDashboardScreenState extends State<MedicationDashboardScreen> {
         duration: const Duration(seconds: 3),
         content: Text(
           willBeTaken
-              ? '✔ ${med.name} marked as taken. Saved in SQLite.'
-              : '↩ ${med.name} marked as not taken. Saved in SQLite.',
+              ? '✔ ${med.name} marked as taken. Saved to your device.'
+              : '↩ ${med.name} marked as not taken. Saved to your device.',
           style: const TextStyle(
             fontSize: 16,
             fontWeight: FontWeight.bold,
@@ -301,7 +301,7 @@ class _MedicationDashboardScreenState extends State<MedicationDashboardScreen> {
                 ),
                 const SizedBox(height: 6),
                 const Text(
-                  'Saved locally in SQLite. High-risk drugs automatically receive overdose warnings.',
+                  'Saved securely on your device. High-risk drugs automatically receive overdose warnings.',
                   style: TextStyle(fontSize: 14, color: Color(0xFF64748B), fontWeight: FontWeight.w600),
                 ),
                 const SizedBox(height: 18),
@@ -414,7 +414,7 @@ class _MedicationDashboardScreenState extends State<MedicationDashboardScreen> {
       const SnackBar(
         backgroundColor: Color(0xFF15803D),
         content: Text(
-          '✔ SQLite records marked as synced with remote server!',
+          '✔ All records are up to date and backed up!',
           style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: Colors.white),
         ),
       ),
@@ -445,7 +445,7 @@ class _MedicationDashboardScreenState extends State<MedicationDashboardScreen> {
               ),
             ),
             Text(
-              'SQLite Offline-First Storage',
+              'Offline Local Storage',
               style: TextStyle(
                 fontSize: 14,
                 color: Color(0xFF94A3B8),
@@ -549,7 +549,7 @@ class _MedicationDashboardScreenState extends State<MedicationDashboardScreen> {
                               ),
                               const SizedBox(height: 8),
                               Text(
-                                'Tap "+ ADD MEDICATION" below to insert records into SQLite.',
+                                'Tap "+ ADD MEDICATION" below to add a reminder to your device.',
                                 style: TextStyle(
                                   fontSize: 16,
                                   color: Colors.grey.shade700,
@@ -594,7 +594,7 @@ class _MedicationDashboardScreenState extends State<MedicationDashboardScreen> {
                               return await showDialog<bool>(
                                 context: context,
                                 builder: (ctx) => AlertDialog(
-                                  title: const Text('Delete from SQLite?'),
+                                  title: const Text('Delete Medication?'),
                                   content: Text('Are you sure you want to delete ${med.name}?'),
                                   actions: [
                                     TextButton(
@@ -676,7 +676,7 @@ class _MedicationDashboardScreenState extends State<MedicationDashboardScreen> {
                   borderRadius: BorderRadius.circular(6),
                 ),
                 child: const Text(
-                  'SQLite Local Database',
+                  'Local Storage',
                   style: TextStyle(
                     color: Colors.white70,
                     fontSize: 12,

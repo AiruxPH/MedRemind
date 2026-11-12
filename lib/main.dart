@@ -1,9 +1,16 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
-import 'screens/medication_dashboard_screen.dart';
+import 'package:sqflite/sqflite.dart';
+import 'package:sqflite_common_ffi_web/sqflite_ffi_web.dart';
+import 'screens/main_app_shell.dart';
+import 'screens/welcome_onboarding_screen.dart';
 import 'services/notification_service.dart';
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  if (kIsWeb) {
+    databaseFactory = databaseFactoryFfiWeb;
+  }
   await NotificationService.instance.initialize();
   await NotificationService.instance.requestPermissions();
   runApp(const MedRemindApp());
@@ -12,8 +19,15 @@ void main() async {
 /// MedRemind Application Entry Point.
 /// Configured with an accessible, high-contrast visual theme tailored for seniors
 /// and individuals requiring clear readability.
+/// Routes initially to [WelcomeOnboardingScreen] to introduce offline alarms and
+/// overdose safety guardrails, transitioning into the balanced 3-tab [MainAppShell].
 class MedRemindApp extends StatelessWidget {
-  const MedRemindApp({super.key});
+  final bool showOnboarding;
+
+  const MedRemindApp({
+    super.key,
+    this.showOnboarding = true,
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -46,7 +60,9 @@ class MedRemindApp extends StatelessWidget {
           shadowColor: Colors.black26,
         ),
       ),
-      home: const MedicationDashboardScreen(),
+      home: showOnboarding
+          ? const WelcomeOnboardingScreen()
+          : const MainAppShell(),
     );
   }
 }

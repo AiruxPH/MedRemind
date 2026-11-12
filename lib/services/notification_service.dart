@@ -32,6 +32,7 @@ class NotificationService {
 
   /// Returns true if a local notifications platform plugin is registered in the current runtime.
   bool get isPlatformAvailable {
+    if (kIsWeb) return false;
     try {
       // Accessing FlutterLocalNotificationsPlatform.instance throws LateInitializationError
       // if no native platform plugin was registered (e.g. in headless unit tests).

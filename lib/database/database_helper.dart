@@ -2,6 +2,8 @@ import 'dart:io';
 import 'package:flutter/foundation.dart';
 import 'package:path/path.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
+import 'package:sqflite_common_ffi_web/sqflite_ffi_web.dart';
+import '../models/emergency_profile.dart';
 import '../models/medication.dart';
 import '../services/notification_service.dart';
 
@@ -12,8 +14,10 @@ class DatabaseHelper {
   static String databaseName = 'medremind.db';
   static const int _databaseVersion = 1;
   static const String tableMedications = 'medications';
+  static const String tableHydration = 'daily_hydration';
+  static const String tableEmergencyProfile = 'emergency_profile';
 
-  // Column definitions
+  // Medication Column definitions
   static const String columnId = 'id';
   static const String columnName = 'name';
   static const String columnDosage = 'dosage';
@@ -24,6 +28,18 @@ class DatabaseHelper {
   static const String columnUpdatedAt = 'updatedAt';
   static const String columnIsSynced = 'isSynced';
   static const String columnCustomWarning = 'customWarning';
+
+  // Hydration Column definitions
+  static const String columnHydrationDate = 'date';
+  static const String columnGlassesDrunk = 'glassesDrunk';
+
+  // Emergency Profile Column definitions
+  static const String columnProfileId = 'id';
+  static const String columnProfileName = 'name';
+  static const String columnProfileBloodType = 'bloodType';
+  static const String columnProfileAllergies = 'allergies';
+  static const String columnProfileEmergencyContactName = 'emergencyContactName';
+  static const String columnProfileUpdatedAt = 'updatedAt';
 
   // Singleton instance
   DatabaseHelper._internal();
@@ -42,7 +58,9 @@ class DatabaseHelper {
   /// Initializes the SQLite database.
   /// Automatically wires `sqflite_common_ffi` if running on Windows, Linux, or macOS.
   Future<Database> _initDatabase() async {
-    if (!kIsWeb && (Platform.isWindows || Platform.isLinux || Platform.isMacOS)) {
+    if (kIsWeb) {
+      databaseFactory = databaseFactoryFfiWeb;
+    } else if (Platform.isWindows || Platform.isLinux || Platform.isMacOS) {
       sqfliteFfiInit();
       databaseFactory = databaseFactoryFfi;
     }
@@ -50,6 +68,8 @@ class DatabaseHelper {
     String path;
     if (databaseName == inMemoryDatabasePath) {
       path = inMemoryDatabasePath;
+    } else if (kIsWeb) {
+      path = databaseName;
     } else {
       final dbPath = await getDatabasesPath();
       path = join(dbPath, databaseName);
@@ -62,8 +82,11 @@ class DatabaseHelper {
     );
   }
 
+  static bool _tablesEnsured = false;
+
   /// Closes and resets the singleton database instance (convenient for testing isolation).
   Future<void> resetForTesting({String? dbName}) async {
+    _tablesEnsured = false;
     if (_database != null) {
       await _database!.close();
       _database = null;
@@ -73,7 +96,7 @@ class DatabaseHelper {
     }
   }
 
-  /// Initializes the medications table schema.
+  /// Initializes the database tables schema.
   Future<void> _onCreate(Database db, int version) async {
     await db.execute('''
       CREATE TABLE $tableMedications (
@@ -89,6 +112,36 @@ class DatabaseHelper {
         $columnCustomWarning TEXT
       )
     ''');
+
+    await _ensureHydrationTable(db);
+    await _ensureEmergencyProfileTable(db);
+  }
+
+  /// Ensures the hydration table exists even if migrated from an earlier SQLite version.
+  Future<void> _ensureHydrationTable(Database db) async {
+    if (_tablesEnsured) return;
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS $tableHydration (
+        $columnHydrationDate TEXT PRIMARY KEY,
+        $columnGlassesDrunk INTEGER NOT NULL
+      )
+    ''');
+  }
+
+  /// Ensures the emergency profile table exists even if migrated from an earlier SQLite version.
+  Future<void> _ensureEmergencyProfileTable(Database db) async {
+    if (_tablesEnsured) return;
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS $tableEmergencyProfile (
+        $columnProfileId INTEGER PRIMARY KEY,
+        $columnProfileName TEXT NOT NULL,
+        $columnProfileBloodType TEXT NOT NULL,
+        $columnProfileAllergies TEXT NOT NULL,
+        $columnProfileEmergencyContactName TEXT NOT NULL,
+        $columnProfileUpdatedAt INTEGER NOT NULL
+      )
+    ''');
+    _tablesEnsured = true;
   }
 
   /// Inserts a new medication record into SQLite.
@@ -213,6 +266,124 @@ class DatabaseHelper {
       {columnIsSynced: 1},
       where: '$columnId = ?',
       whereArgs: [id],
+    );
+  }
+
+  /// Fetches the glasses of water drunk for a given date (defaults to today 'YYYY-MM-DD').
+  Future<int> getHydrationGlasses({String? date}) async {
+    final db = await database;
+    await _ensureHydrationTable(db);
+    final targetDate = date ?? _getTodayKey();
+
+    final List<Map<String, dynamic>> maps = await db.query(
+      tableHydration,
+      where: '$columnHydrationDate = ?',
+      whereArgs: [targetDate],
+      limit: 1,
+    );
+
+    if (maps.isNotEmpty) {
+      return (maps.first[columnGlassesDrunk] as num?)?.toInt() ?? 0;
+    }
+    return 0;
+  }
+
+  /// Sets and persists the glasses of water drunk for a given date (defaults to today 'YYYY-MM-DD').
+  Future<void> setHydrationGlasses(int glasses, {String? date}) async {
+    final db = await database;
+    await _ensureHydrationTable(db);
+    final targetDate = date ?? _getTodayKey();
+
+    await db.insert(
+      tableHydration,
+      {
+        columnHydrationDate: targetDate,
+        columnGlassesDrunk: glasses,
+      },
+      conflictAlgorithm: ConflictAlgorithm.replace,
+    );
+  }
+
+  String _getTodayKey() {
+    final now = DateTime.now();
+    final month = now.month.toString().padLeft(2, '0');
+    final day = now.day.toString().padLeft(2, '0');
+    return '${now.year}-$month-$day';
+  }
+
+  // ==========================================
+  // Emergency Profile Methods (Single Profile)
+  // ==========================================
+
+  /// Fetches the user's single emergency profile from SQLite.
+  /// Returns null if no profile has been saved yet.
+  Future<EmergencyProfile?> getEmergencyProfile() async {
+    final db = await database;
+    await _ensureEmergencyProfileTable(db);
+
+    final List<Map<String, dynamic>> maps = await db.query(
+      tableEmergencyProfile,
+      where: '$columnProfileId = ?',
+      whereArgs: [EmergencyProfile.singletonId],
+      limit: 1,
+    );
+
+    if (maps.isNotEmpty) {
+      return EmergencyProfile.fromMap(maps.first);
+    }
+    return null;
+  }
+
+  /// Inserts a new emergency profile record into SQLite with a fresh Unix timestamp.
+  Future<int> insertEmergencyProfile(EmergencyProfile profile) async {
+    final db = await database;
+    await _ensureEmergencyProfileTable(db);
+    final now = DateTime.now().millisecondsSinceEpoch;
+
+    final map = profile.toMap();
+    map[columnProfileId] = EmergencyProfile.singletonId;
+    map[columnProfileUpdatedAt] = now;
+
+    return await db.insert(
+      tableEmergencyProfile,
+      map,
+      conflictAlgorithm: ConflictAlgorithm.replace,
+    );
+  }
+
+  /// Updates the single emergency profile in SQLite using an SQL UPDATE command,
+  /// generating a new `updatedAt` Unix timestamp for offline-first sync tracking.
+  Future<int> updateEmergencyProfile(EmergencyProfile profile) async {
+    final db = await database;
+    await _ensureEmergencyProfileTable(db);
+    final now = DateTime.now().millisecondsSinceEpoch;
+
+    final map = profile.toMap();
+    map[columnProfileId] = EmergencyProfile.singletonId;
+    map[columnProfileUpdatedAt] = now;
+
+    return await db.update(
+      tableEmergencyProfile,
+      map,
+      where: '$columnProfileId = ?',
+      whereArgs: [EmergencyProfile.singletonId],
+    );
+  }
+
+  /// Helper to insert or update the emergency profile.
+  /// Uses SQLite replace algorithm to insert or update the single profile.
+  Future<int> saveEmergencyProfile(EmergencyProfile profile) async {
+    return await insertEmergencyProfile(profile);
+  }
+
+  /// Deletes the emergency profile (useful for testing or profile reset).
+  Future<int> deleteEmergencyProfile() async {
+    final db = await database;
+    await _ensureEmergencyProfileTable(db);
+    return await db.delete(
+      tableEmergencyProfile,
+      where: '$columnProfileId = ?',
+      whereArgs: [EmergencyProfile.singletonId],
     );
   }
 

@@ -1,5 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:medremind/database/database_helper.dart';
+import 'package:medremind/models/emergency_profile.dart';
 import 'package:medremind/models/medication.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
@@ -118,6 +119,73 @@ void main() {
       final remaining = await dbHelper.getAllMedications();
       expect(remaining.length, 1);
       expect(remaining.first.id, 'm2');
+    });
+
+    test('getHydrationGlasses and setHydrationGlasses persist daily water count locally in SQLite', () async {
+      final dbHelper = DatabaseHelper.instance;
+
+      // Default should be 0 glasses
+      final initial = await dbHelper.getHydrationGlasses();
+      expect(initial, 0);
+
+      // Save 5 glasses
+      await dbHelper.setHydrationGlasses(5);
+      final updated = await dbHelper.getHydrationGlasses();
+      expect(updated, 5);
+
+      // Update to 8 glasses (goal achieved)
+      await dbHelper.setHydrationGlasses(8);
+      final goalMet = await dbHelper.getHydrationGlasses();
+      expect(goalMet, 8);
+    });
+
+    test('EmergencyProfile CRUD operations enforce single profile and update updatedAt', () async {
+      final dbHelper = DatabaseHelper.instance;
+
+      // Initially null
+      await dbHelper.deleteEmergencyProfile();
+      final initial = await dbHelper.getEmergencyProfile();
+      expect(initial, isNull);
+
+      // Create new profile
+      const profile1 = EmergencyProfile(
+        name: 'Eleanor M. Vance',
+        bloodType: 'O+',
+        allergies: 'Penicillin',
+        emergencyContactName: 'Sarah Vance-Miller',
+        updatedAt: 1000,
+      );
+
+      final beforeInsert = DateTime.now().millisecondsSinceEpoch;
+      await dbHelper.saveEmergencyProfile(profile1);
+      final afterInsert = DateTime.now().millisecondsSinceEpoch;
+
+      final saved = await dbHelper.getEmergencyProfile();
+      expect(saved, isNotNull);
+      expect(saved!.name, 'Eleanor M. Vance');
+      expect(saved.bloodType, 'O+');
+      expect(saved.allergies, 'Penicillin');
+      expect(saved.emergencyContactName, 'Sarah Vance-Miller');
+      expect(saved.updatedAt, greaterThanOrEqualTo(beforeInsert));
+      expect(saved.updatedAt, lessThanOrEqualTo(afterInsert));
+
+      // Update existing profile (overwrite with new details and new timestamp)
+      await Future.delayed(const Duration(milliseconds: 10));
+      final updatedProfile = saved.copyWith(
+        name: 'Eleanor Vance (Updated)',
+        allergies: 'Penicillin, Sulfa',
+      );
+
+      final beforeUpdate = DateTime.now().millisecondsSinceEpoch;
+      await dbHelper.updateEmergencyProfile(updatedProfile);
+      final afterUpdate = DateTime.now().millisecondsSinceEpoch;
+
+      final reFetched = await dbHelper.getEmergencyProfile();
+      expect(reFetched, isNotNull);
+      expect(reFetched!.name, 'Eleanor Vance (Updated)');
+      expect(reFetched.allergies, 'Penicillin, Sulfa');
+      expect(reFetched.updatedAt, greaterThanOrEqualTo(beforeUpdate));
+      expect(reFetched.updatedAt, lessThanOrEqualTo(afterUpdate));
     });
   });
 }
