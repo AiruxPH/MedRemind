@@ -5,16 +5,32 @@ on:
 
 jobs:
   build:
-    runs-on: ubuntu-24.04 # Pinned to 24.04 to clear the Ubuntu 26 migration warning
+    runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v4 # Updated to v4
-      - uses: subosito/flutter-action@v2
+      - name: Checkout code
+        uses: actions/checkout@v4
+        
+      # FIX 1: Explicitly set up Java 17 before Flutter
+      - name: Setup Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'zulu'
+          java-version: '17'
+          
+      - name: Setup Flutter
+        uses: subosito/flutter-action@v2
         with:
           flutter-version: '3.x'
           channel: 'stable'
-      - run: flutter pub get
-      - run: flutter build apk --release
-      - uses: actions/upload-artifact@v4 # Updated to v4 to fix the failure
+          
+      - name: Install dependencies
+        run: flutter pub get
+        
+      - name: Build APK
+        run: flutter build apk --release
+        
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
         with:
           name: release-apk
           path: build/app/outputs/flutter-apk/app-release.apk
