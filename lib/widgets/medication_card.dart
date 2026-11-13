@@ -1,10 +1,17 @@
 import 'package:flutter/material.dart';
 import '../models/medication.dart';
 
-/// Senior-Friendly, High-Contrast Medication Card.
-/// Incorporates large typography, prominent interactive touch targets (56+ dp),
-/// strong visual borders, clear status badges, and a prominent red overdose warning
-/// banner whenever the medication matches high-risk criteria (e.g. Painkillers, Cetirizine).
+/// Senior-Friendly Medication Card built strictly on Gestalt Design Principles:
+/// 
+/// 1. LAW OF COMMON REGION: Every medication item is enclosed in its own distinct [Card]
+///    widget with elevated drop shadows, a 3px thick border, and generous internal padding.
+/// 
+/// 2. LAW OF PROXIMITY: Pill icon, scheduled time, medication name, and dosage are
+///    tightly grouped together on the left side of the card, directly adjacent to a massive,
+///    high-contrast 'Mark Taken' button on the right.
+/// 
+/// 3. FIGURE-GROUND CONTRAST: Pure black text (#000000) on a pure white Card (#FFFFFF),
+///    elevated over a light gray canvas background (#F1F5F9) for zero cognitive friction.
 class MedicationCard extends StatelessWidget {
   final Medication medication;
   final VoidCallback onToggleTaken;
@@ -22,164 +29,202 @@ class MedicationCard extends StatelessWidget {
     final isHighRisk = medication.isHighRisk;
     final isTaken = medication.isTaken;
 
-    // High contrast border styling for senior visibility
-    final borderColor = isHighRisk
-        ? const Color(0xFFDC2626) // Vivid Alert Red
-        : (isTaken ? const Color(0xFF16A34A) : const Color(0xFF1E293B)); // Forest Green or Deep Slate
+    // Thick border color enforcing high visual contrast and safety status
+    final Color borderColor = isHighRisk
+        ? const Color(0xFFDC2626) // Alert Crimson Red
+        : (isTaken ? const Color(0xFF16A34A) : Colors.black); // Green when taken, Black default
 
-    final cardBackgroundColor = isHighRisk
-        ? const Color(0xFFFFF5F5) // Subtle tinted alert background
-        : (isTaken ? const Color(0xFFF0FDF4) : Colors.white);
-
-    return Container(
-      margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
-      decoration: BoxDecoration(
-        color: cardBackgroundColor,
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(
+    return Card(
+      // 1. LAW OF COMMON REGION: Elevated drop shadow, thick border, distinct bounding surface
+      elevation: 5.0,
+      shadowColor: Colors.black.withValues(alpha: 0.18),
+      color: Colors.white, // Figure: Pure White Surface
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(18),
+        side: BorderSide(
           color: borderColor,
-          width: isHighRisk ? 3.0 : 2.5, // Thicker border for high contrast and alerts
+          width: isHighRisk ? 3.5 : 2.8, // Thick, unambiguous bounding border
         ),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withValues(alpha: 0.08),
-            offset: const Offset(0, 4),
-            blurRadius: 8,
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          // PROMINENT RED OVERDOSE WARNING (For High-Risk Medications like Painkillers / Cetirizine)
+          if (isHighRisk) _buildProminentRedOverdoseBanner(context),
+
+          // 2. LAW OF PROXIMITY & COMMON REGION: Generous padding enclosing grouped elements
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 18.0, vertical: 18.0),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.center,
+              children: [
+                // LEFT SIDE (PROXIMITY): Tightly grouped pill icon, time badge, medication name & dosage
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      // Sub-group: Pill icon + Time badge + Sync indicator
+                      Row(
+                        children: [
+                          Container(
+                            padding: const EdgeInsets.all(6),
+                            decoration: BoxDecoration(
+                              color: isHighRisk ? const Color(0xFFFEE2E2) : const Color(0xFFF1F5F9),
+                              shape: BoxShape.circle,
+                              border: Border.all(
+                                color: isHighRisk ? const Color(0xFFDC2626) : Colors.black,
+                                width: 1.5,
+                              ),
+                            ),
+                            child: Icon(
+                              Icons.medication_rounded,
+                              size: 22,
+                              color: isHighRisk ? const Color(0xFFDC2626) : Colors.black,
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          // High-contrast Scheduled Time Badge
+                          Container(
+                            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                            decoration: BoxDecoration(
+                              color: Colors.black,
+                              borderRadius: BorderRadius.circular(8),
+                            ),
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                const Icon(
+                                  Icons.access_time_filled,
+                                  color: Colors.white,
+                                  size: 16,
+                                ),
+                                const SizedBox(width: 5),
+                                Text(
+                                  medication.scheduledTime,
+                                  style: const TextStyle(
+                                    color: Colors.white,
+                                    fontSize: 15,
+                                    fontWeight: FontWeight.w900,
+                                    letterSpacing: 0.5,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          _buildSyncStatusBadge(),
+                        ],
+                      ),
+
+                      const SizedBox(height: 10),
+
+                      // 3. FIGURE-GROUND: Pure Black Text for maximum contrast and legibility
+                      Text(
+                        medication.name,
+                        style: TextStyle(
+                          fontSize: 22,
+                          fontWeight: FontWeight.w900,
+                          color: Colors.black, // Pure Black Figure
+                          decoration: isTaken ? TextDecoration.lineThrough : null,
+                          decorationThickness: 2.5,
+                          decorationColor: const Color(0xFF16A34A),
+                        ),
+                      ),
+
+                      const SizedBox(height: 4),
+
+                      // Dosage Information tightly coupled to the name
+                      Row(
+                        children: [
+                          const Icon(
+                            Icons.medication_liquid_rounded,
+                            size: 18,
+                            color: Color(0xFF0284C7),
+                          ),
+                          const SizedBox(width: 6),
+                          Expanded(
+                            child: Text(
+                              medication.dosage,
+                              style: const TextStyle(
+                                fontSize: 16,
+                                fontWeight: FontWeight.w800,
+                                color: Colors.black, // Pure Black
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+
+                      // Instructions (if present)
+                      if (medication.instructions.isNotEmpty) ...[
+                        const SizedBox(height: 6),
+                        Text(
+                          medication.instructions,
+                          style: const TextStyle(
+                            fontSize: 14,
+                            fontWeight: FontWeight.w600,
+                            color: Color(0xFF1E293B),
+                            height: 1.25,
+                          ),
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ],
+                    ],
+                  ),
+                ),
+
+                const SizedBox(width: 14),
+
+                // RIGHT SIDE (PROXIMITY): Massive, easy-to-tap 'Mark Taken' button directly adjacent
+                _buildMassiveMarkTakenButton(context, isTaken),
+              ],
+            ),
           ),
         ],
       ),
-      child: ClipRRect(
-        borderRadius: BorderRadius.circular(13),
+    );
+  }
+
+  /// Massive, senior-friendly 'Mark Taken' button placed directly on the right side of the card
+  Widget _buildMassiveMarkTakenButton(BuildContext context, bool isTaken) {
+    return SizedBox(
+      width: 124,
+      height: 98, // Massive touch target for seniors with tremors or visual impairments
+      child: ElevatedButton(
+        onPressed: onToggleTaken,
+        style: ElevatedButton.styleFrom(
+          backgroundColor: isTaken ? const Color(0xFF15803D) : Colors.black,
+          foregroundColor: Colors.white,
+          elevation: 4,
+          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 6),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(14),
+            side: BorderSide(
+              color: isTaken ? const Color(0xFF166534) : Colors.black,
+              width: 2.5,
+            ),
+          ),
+        ),
         child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
+          mainAxisAlignment: MainAxisAlignment.center,
+          mainAxisSize: MainAxisSize.min,
           children: [
-            // ==========================================
-            // PROMINENT RED OVERDOSE SAFETY WARNING
-            // ==========================================
-            if (isHighRisk) _buildProminentRedOverdoseBanner(context),
-
-            Padding(
-              padding: const EdgeInsets.all(18.0),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  // Timing & Category Header Row
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: [
-                      // Time badge with large text & high contrast
-                      Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-                        decoration: BoxDecoration(
-                          color: const Color(0xFF0F172A), // Dark slate
-                          borderRadius: BorderRadius.circular(8),
-                        ),
-                        child: Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            const Icon(
-                              Icons.access_time_filled,
-                              color: Colors.white,
-                              size: 20,
-                            ),
-                            const SizedBox(width: 6),
-                            Text(
-                              medication.scheduledTime,
-                              style: const TextStyle(
-                                color: Colors.white,
-                                fontSize: 16,
-                                fontWeight: FontWeight.bold,
-                                letterSpacing: 0.5,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-
-                      // Offline Sync Status indicator
-                      _buildSyncStatusBadge(),
-                    ],
-                  ),
-
-                  const SizedBox(height: 14),
-
-                  // Medication Name (Extra Large Senior Font)
-                  Text(
-                    medication.name,
-                    style: TextStyle(
-                      fontSize: 24,
-                      fontWeight: FontWeight.w900,
-                      color: const Color(0xFF0F172A),
-                      decoration: isTaken ? TextDecoration.lineThrough : null,
-                      decorationThickness: 2.5,
-                      decorationColor: const Color(0xFF16A34A),
-                    ),
-                  ),
-
-                  const SizedBox(height: 6),
-
-                  // Dosage badge / text
-                  Row(
-                    children: [
-                      const Icon(
-                        Icons.medication_liquid_rounded,
-                        color: Color(0xFF0284C7),
-                        size: 22,
-                      ),
-                      const SizedBox(width: 8),
-                      Expanded(
-                        child: Text(
-                          medication.dosage,
-                          style: const TextStyle(
-                            fontSize: 18,
-                            fontWeight: FontWeight.w700,
-                            color: Color(0xFF334155),
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-
-                  const SizedBox(height: 10),
-
-                  // Instructions box with clear contrast
-                  Container(
-                    width: double.infinity,
-                    padding: const EdgeInsets.all(12),
-                    decoration: BoxDecoration(
-                      color: const Color(0xFFF1F5F9),
-                      borderRadius: BorderRadius.circular(10),
-                      border: Border.all(color: const Color(0xFFCBD5E1), width: 1.5),
-                    ),
-                    child: Row(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        const Icon(
-                          Icons.info_outline_rounded,
-                          size: 20,
-                          color: Color(0xFF475569),
-                        ),
-                        const SizedBox(width: 8),
-                        Expanded(
-                          child: Text(
-                            medication.instructions,
-                            style: const TextStyle(
-                              fontSize: 15,
-                              fontWeight: FontWeight.w600,
-                              color: Color(0xFF1E293B),
-                              height: 1.35,
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-
-                  const SizedBox(height: 16),
-
-                  // Large Senior-Friendly Action Button / Checklist Toggle
-                  _buildLargeActionChecklistButton(context, isTaken),
-                ],
+            Icon(
+              isTaken ? Icons.check_circle_rounded : Icons.radio_button_unchecked_rounded,
+              size: 28,
+              color: isTaken ? Colors.white : const Color(0xFF38BDF8),
+            ),
+            const SizedBox(height: 4),
+            Text(
+              isTaken ? 'MEDICATION TAKEN' : 'MARK AS TAKEN',
+              textAlign: TextAlign.center,
+              style: const TextStyle(
+                fontSize: 12,
+                fontWeight: FontWeight.w900,
+                letterSpacing: 0.3,
+                height: 1.15,
               ),
             ),
           ],
@@ -202,7 +247,7 @@ class MedicationCard extends StatelessWidget {
               Icon(
                 Icons.warning_amber_rounded,
                 color: Colors.white,
-                size: 28,
+                size: 26,
               ),
               SizedBox(width: 8),
               Expanded(
@@ -210,9 +255,9 @@ class MedicationCard extends StatelessWidget {
                   'HIGH-RISK MEDICATION • OVERDOSE WARNING',
                   style: TextStyle(
                     color: Colors.white,
-                    fontSize: 15,
+                    fontSize: 14,
                     fontWeight: FontWeight.w900,
-                    letterSpacing: 0.8,
+                    letterSpacing: 0.6,
                   ),
                 ),
               ),
@@ -222,16 +267,16 @@ class MedicationCard extends StatelessWidget {
           Container(
             padding: const EdgeInsets.all(8),
             decoration: BoxDecoration(
-              color: Colors.black.withValues(alpha: 0.2),
+              color: Colors.black.withValues(alpha: 0.22),
               borderRadius: BorderRadius.circular(6),
             ),
             child: Text(
               medication.overdoseWarning,
               style: const TextStyle(
                 color: Colors.white,
-                fontSize: 14,
+                fontSize: 13.5,
                 fontWeight: FontWeight.w700,
-                height: 1.3,
+                height: 1.25,
               ),
             ),
           ),
@@ -244,7 +289,7 @@ class MedicationCard extends StatelessWidget {
   Widget _buildSyncStatusBadge() {
     if (medication.isSynced) {
       return Container(
-        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+        padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
         decoration: BoxDecoration(
           color: const Color(0xFFDCFCE7),
           borderRadius: BorderRadius.circular(6),
@@ -253,13 +298,13 @@ class MedicationCard extends StatelessWidget {
         child: Row(
           mainAxisSize: MainAxisSize.min,
           children: const [
-            Icon(Icons.cloud_done, size: 16, color: Color(0xFF16A34A)),
+            Icon(Icons.cloud_done, size: 14, color: Color(0xFF16A34A)),
             SizedBox(width: 4),
             Text(
               'Synced',
               style: TextStyle(
                 color: Color(0xFF15803D),
-                fontSize: 12,
+                fontSize: 11,
                 fontWeight: FontWeight.bold,
               ),
             ),
@@ -268,7 +313,7 @@ class MedicationCard extends StatelessWidget {
       );
     } else {
       return Container(
-        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+        padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
         decoration: BoxDecoration(
           color: const Color(0xFFFEF3C7),
           borderRadius: BorderRadius.circular(6),
@@ -277,13 +322,13 @@ class MedicationCard extends StatelessWidget {
         child: Row(
           mainAxisSize: MainAxisSize.min,
           children: const [
-            Icon(Icons.cloud_off, size: 16, color: Color(0xFFD97706)),
+            Icon(Icons.cloud_off, size: 14, color: Color(0xFFD97706)),
             SizedBox(width: 4),
             Text(
-              'Offline (Pending)',
+              'Offline',
               style: TextStyle(
                 color: Color(0xFFB45309),
-                fontSize: 12,
+                fontSize: 11,
                 fontWeight: FontWeight.bold,
               ),
             ),
@@ -291,48 +336,5 @@ class MedicationCard extends StatelessWidget {
         ),
       );
     }
-  }
-
-  /// Large, accessible button designed for older adults
-  Widget _buildLargeActionChecklistButton(BuildContext context, bool isTaken) {
-    return SizedBox(
-      width: double.infinity,
-      height: 58, // Generous touch target for senior usability
-      child: ElevatedButton(
-        onPressed: onToggleTaken,
-        style: ElevatedButton.styleFrom(
-          backgroundColor: isTaken ? const Color(0xFF15803D) : const Color(0xFF0F172A),
-          foregroundColor: Colors.white,
-          elevation: 3,
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(12),
-            side: BorderSide(
-              color: isTaken ? const Color(0xFF166534) : Colors.black,
-              width: 2,
-            ),
-          ),
-          padding: const EdgeInsets.symmetric(horizontal: 16),
-        ),
-        child: Row(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            Icon(
-              isTaken ? Icons.check_circle_rounded : Icons.radio_button_unchecked_rounded,
-              size: 28,
-              color: isTaken ? Colors.white : const Color(0xFF38BDF8),
-            ),
-            const SizedBox(width: 12),
-            Text(
-              isTaken ? 'MEDICATION TAKEN' : 'MARK AS TAKEN',
-              style: const TextStyle(
-                fontSize: 17,
-                fontWeight: FontWeight.w800,
-                letterSpacing: 0.6,
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
   }
 }

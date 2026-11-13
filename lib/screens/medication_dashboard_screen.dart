@@ -427,7 +427,7 @@ class _MedicationDashboardScreenState extends State<MedicationDashboardScreen> {
     final filtered = _filteredMedications;
 
     return Scaffold(
-      backgroundColor: const Color(0xFFF8FAFC),
+      backgroundColor: const Color(0xFFF1F5F9), // Figure-Ground: Calm light gray canvas behind pure white cards
       appBar: AppBar(
         backgroundColor: const Color(0xFF0F172A),
         foregroundColor: Colors.white,
@@ -563,67 +563,76 @@ class _MedicationDashboardScreenState extends State<MedicationDashboardScreen> {
                       ),
                     )
                   else
-                    SliverList(
-                      delegate: SliverChildBuilderDelegate(
-                        (context, index) {
-                          final med = filtered[index];
-                          return Dismissible(
-                            key: ValueKey(med.id),
-                            direction: DismissDirection.endToStart,
-                            background: Container(
-                              alignment: Alignment.centerRight,
-                              padding: const EdgeInsets.only(right: 24),
-                              color: const Color(0xFFDC2626),
-                              child: const Row(
-                                mainAxisAlignment: MainAxisAlignment.end,
-                                children: [
-                                  Icon(Icons.delete_forever, color: Colors.white, size: 30),
-                                  SizedBox(width: 8),
-                                  Text(
-                                    'DELETE',
-                                    style: TextStyle(
-                                      color: Colors.white,
-                                      fontWeight: FontWeight.w900,
-                                      fontSize: 16,
-                                    ),
+                    SliverPadding(
+                      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+                      sliver: SliverList(
+                        delegate: SliverChildBuilderDelegate(
+                          (context, index) {
+                            final med = filtered[index];
+                            return Padding(
+                              padding: const EdgeInsets.only(bottom: 20.0), // Figure-Ground: Ample breathing whitespace between cards
+                              child: Dismissible(
+                                key: ValueKey(med.id),
+                                direction: DismissDirection.endToStart,
+                                background: Container(
+                                  alignment: Alignment.centerRight,
+                                  padding: const EdgeInsets.only(right: 24),
+                                  decoration: BoxDecoration(
+                                    color: const Color(0xFFDC2626),
+                                    borderRadius: BorderRadius.circular(18),
                                   ),
-                                ],
-                              ),
-                            ),
-                            confirmDismiss: (direction) async {
-                              return await showDialog<bool>(
-                                context: context,
-                                builder: (ctx) => AlertDialog(
-                                  title: const Text('Delete Medication?'),
-                                  content: Text('Are you sure you want to delete ${med.name}?'),
-                                  actions: [
-                                    TextButton(
-                                      onPressed: () => Navigator.of(ctx).pop(false),
-                                      child: const Text('CANCEL'),
-                                    ),
-                                    ElevatedButton(
-                                      style: ElevatedButton.styleFrom(
-                                        backgroundColor: const Color(0xFFDC2626),
-                                        foregroundColor: Colors.white,
+                                  child: const Row(
+                                    mainAxisAlignment: MainAxisAlignment.end,
+                                    children: [
+                                      Icon(Icons.delete_forever, color: Colors.white, size: 30),
+                                      SizedBox(width: 8),
+                                      Text(
+                                        'DELETE',
+                                        style: TextStyle(
+                                          color: Colors.white,
+                                          fontWeight: FontWeight.w900,
+                                          fontSize: 16,
+                                        ),
                                       ),
-                                      onPressed: () => Navigator.of(ctx).pop(true),
-                                      child: const Text('DELETE'),
-                                    ),
-                                  ],
+                                    ],
+                                  ),
                                 ),
-                              );
-                            },
-                            onDismissed: (_) async {
-                              await _dbHelper.deleteMedication(med.id);
-                              await _loadMedications();
-                            },
-                            child: MedicationCard(
-                              medication: med,
-                              onToggleTaken: () => _handleToggleTaken(med),
-                            ),
-                          );
-                        },
-                        childCount: filtered.length,
+                                confirmDismiss: (direction) async {
+                                  return await showDialog<bool>(
+                                    context: context,
+                                    builder: (ctx) => AlertDialog(
+                                      title: const Text('Delete Medication?'),
+                                      content: Text('Are you sure you want to delete ${med.name}?'),
+                                      actions: [
+                                        TextButton(
+                                          onPressed: () => Navigator.of(ctx).pop(false),
+                                          child: const Text('CANCEL'),
+                                        ),
+                                        ElevatedButton(
+                                          style: ElevatedButton.styleFrom(
+                                            backgroundColor: const Color(0xFFDC2626),
+                                            foregroundColor: Colors.white,
+                                          ),
+                                          onPressed: () => Navigator.of(ctx).pop(true),
+                                          child: const Text('DELETE'),
+                                        ),
+                                      ],
+                                    ),
+                                  );
+                                },
+                                onDismissed: (_) async {
+                                  await _dbHelper.deleteMedication(med.id);
+                                  await _loadMedications();
+                                },
+                                child: MedicationCard(
+                                  medication: med,
+                                  onToggleTaken: () => _handleToggleTaken(med),
+                                ),
+                              ),
+                            );
+                          },
+                          childCount: filtered.length,
+                        ),
                       ),
                     ),
                   const SliverToBoxAdapter(

@@ -44,7 +44,7 @@ class MedRemindApp extends StatelessWidget {
           error: const Color(0xFFDC2626),
           surface: Colors.white,
         ),
-        scaffoldBackgroundColor: const Color(0xFFF8FAFC),
+        scaffoldBackgroundColor: const Color(0xFFF1F5F9),
         // Senior-friendly text readability
         textTheme: const TextTheme(
           displayLarge: TextStyle(fontWeight: FontWeight.w900, color: Color(0xFF0F172A)),
