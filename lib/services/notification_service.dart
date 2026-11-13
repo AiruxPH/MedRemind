@@ -1,4 +1,3 @@
-import 'dart:io';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
@@ -78,7 +77,7 @@ class NotificationService {
     );
 
     // 3. Create high-importance notification channel for Android 8.0+ (API 26+)
-    if (!kIsWeb && Platform.isAndroid) {
+    if (!kIsWeb && defaultTargetPlatform == TargetPlatform.android) {
       final androidImplementation = _notificationsPlugin
           .resolvePlatformSpecificImplementation<AndroidFlutterLocalNotificationsPlugin>();
       await androidImplementation?.createNotificationChannel(_alarmChannel);
@@ -90,7 +89,7 @@ class NotificationService {
   /// Explicitly requests 'exact alarm' and 'notification' permissions on Android 13+ (API 33+).
   /// Returns a map with the granted statuses.
   Future<Map<String, bool>> requestPermissions() async {
-    if (!isPlatformAvailable || kIsWeb || !Platform.isAndroid) {
+    if (!isPlatformAvailable || kIsWeb || defaultTargetPlatform != TargetPlatform.android) {
       return {'notifications': true, 'exactAlarms': true};
     }
 
