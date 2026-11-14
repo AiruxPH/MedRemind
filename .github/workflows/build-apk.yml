@@ -10,12 +10,11 @@ jobs:
       - name: Checkout code
         uses: actions/checkout@v4
         
-      # FIX 1: Explicitly set up Java 17 before Flutter
       - name: Setup Java
         uses: actions/setup-java@v4
         with:
-          distribution: 'zulu'
-          java-version: '17'
+          distribution: 'temurin'
+          java-version: '21'
           
       - name: Setup Flutter
         uses: subosito/flutter-action@v2
@@ -34,3 +33,4 @@ jobs:
         with:
           name: release-apk
           path: build/app/outputs/flutter-apk/app-release.apk
+
