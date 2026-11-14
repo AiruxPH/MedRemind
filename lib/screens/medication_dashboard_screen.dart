@@ -262,137 +262,293 @@ class _MedicationDashboardScreenState extends State<MedicationDashboardScreen> {
     );
   }
 
-  /// Displays senior-friendly dialog to insert a new medication into SQLite.
+  /// Displays senior-friendly centered modal popup to insert a new medication into SQLite.
   /// Automatically sets `updatedAt` to current timestamp and `isSynced` to false.
   Future<void> _showAddMedicationDialog() async {
     final nameController = TextEditingController();
     final dosageController = TextEditingController();
-    final timeController = TextEditingController(text: '08:00 AM');
     final instructionController = TextEditingController();
 
-    await showModalBottomSheet<void>(
+    TimeOfDay startTime = const TimeOfDay(hour: 8, minute: 0);
+    TimeOfDay endTime = const TimeOfDay(hour: 9, minute: 0);
+
+    await showDialog<void>(
       context: context,
-      isScrollControlled: true,
-      backgroundColor: Colors.white,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
-        side: BorderSide(color: Color(0xFF0F172A), width: 2),
-      ),
+      barrierDismissible: false,
       builder: (ctx) {
-        return Padding(
-          padding: EdgeInsets.only(
-            left: 20,
-            right: 20,
-            top: 24,
-            bottom: MediaQuery.of(ctx).viewInsets.bottom + 24,
-          ),
-          child: SingleChildScrollView(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                const Text(
-                  'Add New Medication',
-                  style: TextStyle(
-                    fontSize: 24,
-                    fontWeight: FontWeight.w900,
-                    color: Color(0xFF0F172A),
-                  ),
-                ),
-                const SizedBox(height: 6),
-                const Text(
-                  'Saved securely on your device. High-risk drugs automatically receive overdose warnings.',
-                  style: TextStyle(fontSize: 14, color: Color(0xFF64748B), fontWeight: FontWeight.w600),
-                ),
-                const SizedBox(height: 18),
+        return StatefulBuilder(
+          builder: (dialogContext, setModalState) {
+            String formatTime(TimeOfDay t) {
+              final hourOfPeriod = t.hourOfPeriod == 0 ? 12 : t.hourOfPeriod;
+              final minute = t.minute.toString().padLeft(2, '0');
+              final period = t.period == DayPeriod.am ? 'AM' : 'PM';
+              return '$hourOfPeriod:$minute $period';
+            }
 
-                TextField(
-                  controller: nameController,
-                  style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
-                  decoration: const InputDecoration(
-                    labelText: 'Medication Name (e.g. Painkillers, Cetirizine)',
-                    labelStyle: TextStyle(fontWeight: FontWeight.w700),
-                    border: OutlineInputBorder(borderSide: BorderSide(width: 2)),
-                  ),
-                ),
-                const SizedBox(height: 14),
+            final timeRangeDisplay = '${formatTime(startTime)} - ${formatTime(endTime)}';
 
-                TextField(
-                  controller: dosageController,
-                  style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
-                  decoration: const InputDecoration(
-                    labelText: 'Dosage (e.g. 1 Tablet, 500mg)',
-                    labelStyle: TextStyle(fontWeight: FontWeight.w700),
-                    border: OutlineInputBorder(borderSide: BorderSide(width: 2)),
-                  ),
-                ),
-                const SizedBox(height: 14),
+            return Dialog(
+              backgroundColor: Colors.white,
+              insetPadding: const EdgeInsets.symmetric(horizontal: 20, vertical: 24),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(20),
+                side: const BorderSide(color: Color(0xFF0F172A), width: 2.5),
+              ),
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 500),
+                child: Padding(
+                  padding: const EdgeInsets.all(22.0),
+                  child: SingleChildScrollView(
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        // Header with Title and explicit Exit Button (X)
+                        Row(
+                          crossAxisAlignment: CrossAxisAlignment.center,
+                          children: [
+                            const Expanded(
+                              child: Text(
+                                'Add Medication',
+                                style: TextStyle(
+                                  fontSize: 24,
+                                  fontWeight: FontWeight.w900,
+                                  color: Color(0xFF0F172A),
+                                ),
+                              ),
+                            ),
+                            // Direct Exit X Button
+                            IconButton(
+                              onPressed: () => Navigator.of(ctx).pop(),
+                              icon: const Icon(Icons.close_rounded, size: 28, color: Color(0xFF0F172A)),
+                              tooltip: 'Close',
+                              splashRadius: 24,
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 4),
+                        const Text(
+                          'Saved securely on your device. High-risk drugs automatically receive overdose warnings.',
+                          style: TextStyle(
+                            fontSize: 13.5,
+                            color: Color(0xFF64748B),
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                        const SizedBox(height: 18),
 
-                TextField(
-                  controller: timeController,
-                  style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
-                  decoration: const InputDecoration(
-                    labelText: 'Scheduled Time (e.g. 08:00 AM)',
-                    labelStyle: TextStyle(fontWeight: FontWeight.w700),
-                    border: OutlineInputBorder(borderSide: BorderSide(width: 2)),
-                  ),
-                ),
-                const SizedBox(height: 14),
+                        TextField(
+                          controller: nameController,
+                          style: const TextStyle(fontSize: 17, fontWeight: FontWeight.bold),
+                          decoration: const InputDecoration(
+                            labelText: 'Medication Name (e.g. Painkillers, Cetirizine)',
+                            labelStyle: TextStyle(fontWeight: FontWeight.w700),
+                            border: OutlineInputBorder(borderSide: BorderSide(width: 2)),
+                          ),
+                        ),
+                        const SizedBox(height: 14),
 
-                TextField(
-                  controller: instructionController,
-                  style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
-                  decoration: const InputDecoration(
-                    labelText: 'Instructions (e.g. Take with warm water after food)',
-                    labelStyle: TextStyle(fontWeight: FontWeight.w700),
-                    border: OutlineInputBorder(borderSide: BorderSide(width: 2)),
-                  ),
-                ),
-                const SizedBox(height: 20),
+                        TextField(
+                          controller: dosageController,
+                          style: const TextStyle(fontSize: 17, fontWeight: FontWeight.bold),
+                          decoration: const InputDecoration(
+                            labelText: 'Dosage (e.g. 1 Tablet, 500mg)',
+                            labelStyle: TextStyle(fontWeight: FontWeight.w700),
+                            border: OutlineInputBorder(borderSide: BorderSide(width: 2)),
+                          ),
+                        ),
+                        const SizedBox(height: 14),
 
-                SizedBox(
-                  height: 56,
-                  child: ElevatedButton(
-                    onPressed: () async {
-                      final name = nameController.text.trim();
-                      if (name.isEmpty) return;
+                        // Interactive Clickable Scheduled Time Window Adjuster (From and To)
+                        Container(
+                          padding: const EdgeInsets.all(12),
+                          decoration: BoxDecoration(
+                            color: const Color(0xFFF8FAFC),
+                            borderRadius: BorderRadius.circular(12),
+                            border: Border.all(color: const Color(0xFF94A3B8), width: 1.8),
+                          ),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              const Row(
+                                children: [
+                                  Icon(Icons.schedule_rounded, size: 20, color: Color(0xFF0F172A)),
+                                  SizedBox(width: 8),
+                                  Text(
+                                    'Scheduled Time Window',
+                                    style: TextStyle(
+                                      fontSize: 15,
+                                      fontWeight: FontWeight.w800,
+                                      color: Color(0xFF0F172A),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                              const SizedBox(height: 10),
+                              Row(
+                                children: [
+                                  // FROM TIME BUTTON
+                                  Expanded(
+                                    child: InkWell(
+                                      onTap: () async {
+                                        final picked = await showTimePicker(
+                                          context: ctx,
+                                          initialTime: startTime,
+                                          helpText: 'SELECT "FROM" TIME',
+                                        );
+                                        if (picked != null) {
+                                          setModalState(() {
+                                            startTime = picked;
+                                          });
+                                        }
+                                      },
+                                      borderRadius: BorderRadius.circular(10),
+                                      child: Container(
+                                        padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 8),
+                                        decoration: BoxDecoration(
+                                          color: Colors.white,
+                                          borderRadius: BorderRadius.circular(10),
+                                          border: Border.all(color: const Color(0xFF0F172A), width: 1.5),
+                                        ),
+                                        child: Column(
+                                          children: [
+                                            const Text(
+                                              'FROM',
+                                              style: TextStyle(
+                                                fontSize: 11,
+                                                fontWeight: FontWeight.w900,
+                                                color: Color(0xFF64748B),
+                                              ),
+                                            ),
+                                            const SizedBox(height: 2),
+                                            Text(
+                                              formatTime(startTime),
+                                              style: const TextStyle(
+                                                fontSize: 15,
+                                                fontWeight: FontWeight.w900,
+                                                color: Color(0xFF0F172A),
+                                              ),
+                                            ),
+                                          ],
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                                  const Padding(
+                                    padding: EdgeInsets.symmetric(horizontal: 8.0),
+                                    child: Icon(Icons.arrow_forward_rounded, size: 20, color: Color(0xFF64748B)),
+                                  ),
+                                  // TO TIME BUTTON
+                                  Expanded(
+                                    child: InkWell(
+                                      onTap: () async {
+                                        final picked = await showTimePicker(
+                                          context: ctx,
+                                          initialTime: endTime,
+                                          helpText: 'SELECT "TO" TIME',
+                                        );
+                                        if (picked != null) {
+                                          setModalState(() {
+                                            endTime = picked;
+                                          });
+                                        }
+                                      },
+                                      borderRadius: BorderRadius.circular(10),
+                                      child: Container(
+                                        padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 8),
+                                        decoration: BoxDecoration(
+                                          color: Colors.white,
+                                          borderRadius: BorderRadius.circular(10),
+                                          border: Border.all(color: const Color(0xFF0F172A), width: 1.5),
+                                        ),
+                                        child: Column(
+                                          children: [
+                                            const Text(
+                                              'TO',
+                                              style: TextStyle(
+                                                fontSize: 11,
+                                                fontWeight: FontWeight.w900,
+                                                color: Color(0xFF64748B),
+                                              ),
+                                            ),
+                                            const SizedBox(height: 2),
+                                            Text(
+                                              formatTime(endTime),
+                                              style: const TextStyle(
+                                                fontSize: 15,
+                                                fontWeight: FontWeight.w900,
+                                                color: Color(0xFF0F172A),
+                                              ),
+                                            ),
+                                          ],
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ],
+                          ),
+                        ),
+                        const SizedBox(height: 14),
 
-                      final newMed = Medication(
-                        id: 'med_${DateTime.now().millisecondsSinceEpoch}',
-                        name: name,
-                        dosage: dosageController.text.trim().isEmpty ? '1 Tablet' : dosageController.text.trim(),
-                        scheduledTime: timeController.text.trim().isEmpty ? '08:00 AM' : timeController.text.trim(),
-                        instructions: instructionController.text.trim().isEmpty
-                            ? 'Take as prescribed.'
-                            : instructionController.text.trim(),
-                        category: 'Daily',
-                        isTaken: false,
-                        updatedAt: DateTime.now().millisecondsSinceEpoch,
-                        isSynced: false,
-                      );
+                        TextField(
+                          controller: instructionController,
+                          style: const TextStyle(fontSize: 17, fontWeight: FontWeight.bold),
+                          decoration: const InputDecoration(
+                            labelText: 'Instructions (e.g. Take with warm water after food)',
+                            labelStyle: TextStyle(fontWeight: FontWeight.w700),
+                            border: OutlineInputBorder(borderSide: BorderSide(width: 2)),
+                          ),
+                        ),
+                        const SizedBox(height: 20),
 
-                      // DatabaseHelper automatically forces updatedAt and isSynced = false on insert
-                      await _dbHelper.insertMedication(newMed);
-                      await _loadMedications();
+                        SizedBox(
+                          height: 54,
+                          child: ElevatedButton(
+                            onPressed: () async {
+                              final name = nameController.text.trim();
+                              if (name.isEmpty) return;
 
-                      if (ctx.mounted) {
-                        Navigator.of(ctx).pop();
-                      }
-                    },
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: const Color(0xFF0F172A),
-                      foregroundColor: Colors.white,
-                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                              final newMed = Medication(
+                                id: 'med_${DateTime.now().millisecondsSinceEpoch}',
+                                name: name,
+                                dosage: dosageController.text.trim().isEmpty ? '1 Tablet' : dosageController.text.trim(),
+                                scheduledTime: timeRangeDisplay,
+                                instructions: instructionController.text.trim().isEmpty
+                                    ? 'Take as prescribed.'
+                                    : instructionController.text.trim(),
+                                category: 'Daily',
+                                isTaken: false,
+                                updatedAt: DateTime.now().millisecondsSinceEpoch,
+                                isSynced: false,
+                              );
+
+                              await _dbHelper.insertMedication(newMed);
+                              await _loadMedications();
+
+                              if (ctx.mounted) {
+                                Navigator.of(ctx).pop();
+                              }
+                            },
+                            style: ElevatedButton.styleFrom(
+                              backgroundColor: const Color(0xFF0F172A),
+                              foregroundColor: Colors.white,
+                              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                            ),
+                            child: const Text(
+                              'SAVE TO LIST',
+                              style: TextStyle(fontSize: 16, fontWeight: FontWeight.w900),
+                            ),
+                          ),
+                        ),
+                      ],
                     ),
-                    child: const Text(
-                      'SAVE TO LIST',
-                      style: TextStyle(fontSize: 16, fontWeight: FontWeight.w900),
-                    ),
                   ),
                 ),
-              ],
-            ),
-          ),
+              ),
+            );
+          },
         );
       },
     );
