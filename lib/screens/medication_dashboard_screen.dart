@@ -111,14 +111,17 @@ class _MedicationDashboardScreenState extends State<MedicationDashboardScreen> {
     ScaffoldMessenger.of(context).hideCurrentSnackBar();
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
+        behavior: SnackBarBehavior.floating,
+        margin: const EdgeInsets.only(left: 12, right: 12, bottom: 12),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
         backgroundColor: willBeTaken ? const Color(0xFF15803D) : const Color(0xFF0F172A),
         duration: const Duration(seconds: 3),
         content: Text(
           willBeTaken
-              ? '✔ ${med.name} marked as taken. Saved to your device.'
-              : '↩ ${med.name} marked as not taken. Saved to your device.',
+              ? '✔ ${med.name} taken'
+              : '↩ ${med.name} not taken',
           style: const TextStyle(
-            fontSize: 16,
+            fontSize: 14,
             fontWeight: FontWeight.bold,
             color: Colors.white,
           ),
@@ -587,23 +590,23 @@ class _MedicationDashboardScreenState extends State<MedicationDashboardScreen> {
       appBar: AppBar(
         backgroundColor: const Color(0xFF0F172A),
         foregroundColor: Colors.white,
-        elevation: 4,
-        toolbarHeight: 70,
-        title: Column(
+        elevation: 3,
+        toolbarHeight: 62,
+        title: const Column(
           crossAxisAlignment: CrossAxisAlignment.start,
-          children: const [
+          children: [
             Text(
               'MedRemind',
               style: TextStyle(
-                fontSize: 24,
+                fontSize: 20,
                 fontWeight: FontWeight.w900,
-                letterSpacing: 0.5,
+                letterSpacing: 0.3,
               ),
             ),
             Text(
               'Offline Local Storage',
               style: TextStyle(
-                fontSize: 14,
+                fontSize: 12,
                 color: Color(0xFF94A3B8),
                 fontWeight: FontWeight.w600,
               ),
@@ -615,15 +618,15 @@ class _MedicationDashboardScreenState extends State<MedicationDashboardScreen> {
             padding: const EdgeInsets.only(right: 12.0),
             child: InkWell(
               onTap: _unsyncedCount > 0 ? _syncOfflineChanges : null,
-              borderRadius: BorderRadius.circular(10),
+              borderRadius: BorderRadius.circular(8),
               child: Container(
-                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
                 decoration: BoxDecoration(
                   color: _unsyncedCount > 0
                       ? const Color(0xFFD97706)
                       : const Color(0xFF16A34A),
                   borderRadius: BorderRadius.circular(8),
-                  border: Border.all(color: Colors.white, width: 1.5),
+                  border: Border.all(color: Colors.white, width: 1.2),
                 ),
                 child: Row(
                   mainAxisSize: MainAxisSize.min,
@@ -631,14 +634,14 @@ class _MedicationDashboardScreenState extends State<MedicationDashboardScreen> {
                     Icon(
                       _unsyncedCount > 0 ? Icons.sync : Icons.cloud_done,
                       color: Colors.white,
-                      size: 20,
+                      size: 16,
                     ),
-                    const SizedBox(width: 6),
+                    const SizedBox(width: 5),
                     Text(
                       _unsyncedCount > 0 ? 'Sync ($_unsyncedCount)' : 'Synced',
                       style: const TextStyle(
                         color: Colors.white,
-                        fontSize: 13,
+                        fontSize: 12,
                         fontWeight: FontWeight.bold,
                       ),
                     ),
@@ -720,13 +723,13 @@ class _MedicationDashboardScreenState extends State<MedicationDashboardScreen> {
                     )
                   else
                     SliverPadding(
-                      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+                      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
                       sliver: SliverList(
                         delegate: SliverChildBuilderDelegate(
                           (context, index) {
                             final med = filtered[index];
                             return Padding(
-                              padding: const EdgeInsets.only(bottom: 20.0), // Figure-Ground: Ample breathing whitespace between cards
+                              padding: const EdgeInsets.only(bottom: 12.0),
                               child: Dismissible(
                                 key: ValueKey(med.id),
                                 direction: DismissDirection.endToStart,
@@ -802,85 +805,51 @@ class _MedicationDashboardScreenState extends State<MedicationDashboardScreen> {
 
   Widget _buildProgressSummaryCard(double progress) {
     return Container(
-      margin: const EdgeInsets.fromLTRB(16, 16, 16, 10),
-      padding: const EdgeInsets.all(20),
+      margin: const EdgeInsets.fromLTRB(12, 10, 12, 6),
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
       decoration: BoxDecoration(
         color: const Color(0xFF0F172A),
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: const Color(0xFF334155), width: 2),
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: const Color(0xFF334155), width: 1.5),
         boxShadow: [
           BoxShadow(
-            color: Colors.black.withValues(alpha: 0.12),
-            blurRadius: 10,
-            offset: const Offset(0, 4),
+            color: Colors.black.withValues(alpha: 0.1),
+            blurRadius: 8,
+            offset: const Offset(0, 3),
           ),
         ],
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Wrap(
-            alignment: WrapAlignment.spaceBetween,
-            crossAxisAlignment: WrapCrossAlignment.center,
-            spacing: 8,
-            runSpacing: 6,
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
               const Text(
                 'TODAY’S PROGRESS',
                 style: TextStyle(
                   color: Color(0xFF38BDF8),
-                  fontSize: 14,
+                  fontSize: 12,
                   fontWeight: FontWeight.w900,
-                  letterSpacing: 1.2,
+                  letterSpacing: 1.0,
                 ),
               ),
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-                decoration: BoxDecoration(
-                  color: Colors.white.withValues(alpha: 0.1),
-                  borderRadius: BorderRadius.circular(6),
-                ),
-                child: const Text(
-                  'Local Storage',
-                  style: TextStyle(
-                    color: Colors.white70,
-                    fontSize: 12,
-                    fontWeight: FontWeight.bold,
-                  ),
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 8),
-          Row(
-            children: [
               Text(
-                '$_takenCount of $_totalCount',
+                '$_takenCount of $_totalCount Taken',
                 style: const TextStyle(
                   color: Colors.white,
-                  fontSize: 34,
-                  fontWeight: FontWeight.w900,
-                ),
-              ),
-              const SizedBox(width: 12),
-              const Flexible(
-                child: Text(
-                  'Medications Taken',
-                  style: TextStyle(
-                    color: Color(0xFFE2E8F0),
-                    fontSize: 18,
-                    fontWeight: FontWeight.w600,
-                  ),
+                  fontSize: 14,
+                  fontWeight: FontWeight.w800,
                 ),
               ),
             ],
           ),
-          const SizedBox(height: 14),
+          const SizedBox(height: 10),
           ClipRRect(
-            borderRadius: BorderRadius.circular(10),
+            borderRadius: BorderRadius.circular(8),
             child: LinearProgressIndicator(
               value: progress,
-              minHeight: 14,
+              minHeight: 10,
               backgroundColor: const Color(0xFF334155),
               valueColor: const AlwaysStoppedAnimation<Color>(Color(0xFF22C55E)),
             ),
@@ -889,11 +858,11 @@ class _MedicationDashboardScreenState extends State<MedicationDashboardScreen> {
           Text(
             progress == 1.0 && _totalCount > 0
                 ? '🌟 All medications completed for today!'
-                : '${(_totalCount - _takenCount)} remaining for the day.',
+                : '${(_totalCount - _takenCount)} medication${(_totalCount - _takenCount) == 1 ? '' : 's'} remaining today.',
             style: const TextStyle(
               color: Color(0xFFCBD5E1),
-              fontSize: 15,
-              fontWeight: FontWeight.w700,
+              fontSize: 13,
+              fontWeight: FontWeight.w600,
             ),
           ),
         ],
@@ -903,43 +872,29 @@ class _MedicationDashboardScreenState extends State<MedicationDashboardScreen> {
 
   Widget _buildHighRiskOverviewNotice() {
     return Container(
-      margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
-      padding: const EdgeInsets.all(14),
+      margin: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
       decoration: BoxDecoration(
         color: const Color(0xFFFEF2F2),
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: const Color(0xFFDC2626), width: 2),
+        borderRadius: BorderRadius.circular(10),
+        border: Border.all(color: const Color(0xFFDC2626), width: 1.5),
       ),
       child: Row(
         children: [
           const Icon(
             Icons.crisis_alert_rounded,
             color: Color(0xFFDC2626),
-            size: 30,
+            size: 22,
           ),
-          const SizedBox(width: 12),
+          const SizedBox(width: 10),
           Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  'SAFETY REMINDER: $_highRiskCount High-Risk Drugs',
-                  style: const TextStyle(
-                    color: Color(0xFF991B1B),
-                    fontSize: 15,
-                    fontWeight: FontWeight.w900,
-                  ),
-                ),
-                const SizedBox(height: 2),
-                const Text(
-                  'Medications matching Painkillers or Cetirizine carry critical overdose warnings. Check cards below.',
-                  style: TextStyle(
-                    color: Color(0xFF7F1D1D),
-                    fontSize: 13,
-                    fontWeight: FontWeight.w600,
-                  ),
-                ),
-              ],
+            child: Text(
+              'SAFETY NOTICE: $_highRiskCount High-Risk drug${_highRiskCount == 1 ? '' : 's'} (check warning labels below)',
+              style: const TextStyle(
+                color: Color(0xFF991B1B),
+                fontSize: 12.5,
+                fontWeight: FontWeight.w800,
+              ),
             ),
           ),
         ],
@@ -950,15 +905,15 @@ class _MedicationDashboardScreenState extends State<MedicationDashboardScreen> {
   Widget _buildFilterBar() {
     return SingleChildScrollView(
       scrollDirection: Axis.horizontal,
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
       child: Row(
         children: [
           _buildFilterChip('All ($_totalCount)', MedicationFilter.all),
-          const SizedBox(width: 8),
+          const SizedBox(width: 6),
           _buildFilterChip('To Take (${_totalCount - _takenCount})', MedicationFilter.remaining),
-          const SizedBox(width: 8),
+          const SizedBox(width: 6),
           _buildFilterChip('Completed ($_takenCount)', MedicationFilter.taken),
-          const SizedBox(width: 8),
+          const SizedBox(width: 6),
           _buildFilterChip(
             '⚠️ High-Risk ($_highRiskCount)',
             MedicationFilter.highRisk,
@@ -988,8 +943,8 @@ class _MedicationDashboardScreenState extends State<MedicationDashboardScreen> {
       }
     } else {
       bg = Colors.white;
-      border = isWarningChip ? const Color(0xFFF87171) : const Color(0xFF94A3B8);
-      text = isWarningChip ? const Color(0xFFB91C1C) : const Color(0xFF1E293B);
+      border = isWarningChip ? const Color(0xFFF87171) : const Color(0xFFCBD5E1);
+      text = isWarningChip ? const Color(0xFFB91C1C) : const Color(0xFF334155);
     }
 
     return InkWell(
@@ -998,19 +953,19 @@ class _MedicationDashboardScreenState extends State<MedicationDashboardScreen> {
           _currentFilter = filter;
         });
       },
-      borderRadius: BorderRadius.circular(24),
+      borderRadius: BorderRadius.circular(20),
       child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
         decoration: BoxDecoration(
           color: bg,
-          borderRadius: BorderRadius.circular(24),
-          border: Border.all(color: border, width: 2),
+          borderRadius: BorderRadius.circular(20),
+          border: Border.all(color: border, width: 1.5),
         ),
         child: Text(
           label,
           style: TextStyle(
             color: text,
-            fontSize: 15,
+            fontSize: 13,
             fontWeight: FontWeight.w800,
           ),
         ),

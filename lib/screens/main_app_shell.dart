@@ -71,16 +71,16 @@ class _MainAppShellState extends State<MainAppShell> {
             backgroundColor: const Color(0xFF0F172A),
             selectedItemColor: const Color(0xFF38BDF8),
             unselectedItemColor: const Color(0xFF94A3B8),
-            selectedFontSize: 15,
-            unselectedFontSize: 13,
+            selectedFontSize: 13,
+            unselectedFontSize: 12,
             selectedLabelStyle: const TextStyle(
               fontWeight: FontWeight.w900,
-              letterSpacing: 0.4,
+              letterSpacing: 0.2,
             ),
             unselectedLabelStyle: const TextStyle(
               fontWeight: FontWeight.w700,
             ),
-            iconSize: 32,
+            iconSize: 26,
             type: BottomNavigationBarType.fixed,
             elevation: 0,
             items: const [
