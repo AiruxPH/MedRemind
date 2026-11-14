@@ -24,6 +24,7 @@ class _MedicationDashboardScreenState extends State<MedicationDashboardScreen> {
   List<Medication> _medications = [];
   bool _isLoading = true;
   MedicationFilter _currentFilter = MedicationFilter.all;
+  String _notificationMode = 'sound'; // 'sound' vs 'vibrate_only'
 
   @override
   void initState() {
@@ -42,10 +43,12 @@ class _MedicationDashboardScreenState extends State<MedicationDashboardScreen> {
 
       // Fetch fresh records from SQLite table
       final list = await _dbHelper.getAllMedications();
+      final mode = await _dbHelper.getNotificationMode();
 
       if (mounted) {
         setState(() {
           _medications = list;
+          _notificationMode = mode;
           _isLoading = false;
         });
       }
@@ -752,21 +755,56 @@ class _MedicationDashboardScreenState extends State<MedicationDashboardScreen> {
           ],
         ),
         actions: [
+          // 1-Tap Discreet/Silent Mode Switcher (Meeting / Exam mode)
+          IconButton(
+            onPressed: () async {
+              final messenger = ScaffoldMessenger.of(context);
+              final newMode = _notificationMode == 'sound' ? 'vibrate_only' : 'sound';
+              await _dbHelper.setNotificationMode(newMode);
+              if (!mounted) return;
+              setState(() {
+                _notificationMode = newMode;
+              });
+              messenger.hideCurrentSnackBar();
+              messenger.showSnackBar(
+                SnackBar(
+                  behavior: SnackBarBehavior.floating,
+                  backgroundColor: newMode == 'vibrate_only' ? const Color(0xFF0F172A) : const Color(0xFF15803D),
+                  duration: const Duration(seconds: 3),
+                  content: Text(
+                    newMode == 'vibrate_only'
+                        ? '📳 Discreet Mode Active: Silent with repeating vibration (Exam/Meeting).'
+                        : '🔊 Normal Sound Mode Active: Audio chime + vibration enabled.',
+                    style: const TextStyle(fontWeight: FontWeight.bold, color: Colors.white),
+                  ),
+                ),
+              );
+            },
+            icon: Icon(
+              _notificationMode == 'vibrate_only' ? Icons.vibration_rounded : Icons.volume_up_rounded,
+              color: _notificationMode == 'vibrate_only' ? Colors.amberAccent : Colors.white,
+            ),
+            tooltip: _notificationMode == 'vibrate_only'
+                ? 'Mode: Discreet (Silent & Vibrate) • Tap to switch'
+                : 'Mode: Sound & Vibrate • Tap to switch',
+          ),
           IconButton(
             onPressed: () async {
               final messenger = ScaffoldMessenger.of(context);
               await NotificationService.instance.showTestNotification();
               if (!mounted) return;
               messenger.showSnackBar(
-                const SnackBar(
+                SnackBar(
                   behavior: SnackBarBehavior.floating,
-                  content: Text('🔔 Test notification sent! Check your notification tray.'),
-                  duration: Duration(seconds: 2),
+                  content: Text(_notificationMode == 'vibrate_only'
+                      ? '📳 Test alert sent (Silent & Vibration pattern)!'
+                      : '🔔 Test alert sent (Sound & Vibration)!'),
+                  duration: const Duration(seconds: 2),
                 ),
               );
             },
             icon: const Icon(Icons.notifications_active_outlined, color: Colors.white),
-            tooltip: 'Test Notification Sound',
+            tooltip: 'Trigger Test Alert',
           ),
           Padding(
             padding: const EdgeInsets.only(right: 12.0),

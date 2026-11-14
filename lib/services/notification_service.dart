@@ -4,6 +4,7 @@ import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:flutter_timezone/flutter_timezone.dart';
 import 'package:timezone/data/latest_all.dart' as tz;
 import 'package:timezone/timezone.dart' as tz;
+import '../database/database_helper.dart';
 import '../models/medication.dart';
 
 /// Offline-First Notification and Alarm Service for MedRemind.
@@ -20,14 +21,26 @@ class NotificationService {
 
   bool _isInitialized = false;
 
-  /// High-priority notification channel dedicated to medication alarms and safety alerts
+  /// High-priority notification channel dedicated to medication alarms with sound + vibration
   static const AndroidNotificationChannel _alarmChannel = AndroidNotificationChannel(
     'medremind_alarms_channel',
-    'Medication Alarms',
-    description: 'High-priority daily medication alarms and critical overdose safety alerts',
+    'Medication Alarms (Sound & Vibration)',
+    description: 'High-priority daily medication alarms with sound and vibration',
     importance: Importance.max,
     playSound: true,
     enableVibration: true,
+  );
+
+  /// Discreet / Exam / Meeting notification channel (Silent + Repeating Vibration pattern)
+  static final AndroidNotificationChannel _discreetChannel = AndroidNotificationChannel(
+    'medremind_discreet_channel',
+    'Discreet Reminders (Silent & Repeating Vibration)',
+    description: 'Silent medication reminders with distinctive repeating vibration pulses for meetings/exams',
+    importance: Importance.high,
+    playSound: false,
+    enableVibration: true,
+    // Alternating delay and vibration: wait 0ms, vibrate 800ms, pause 400ms, vibrate 800ms, pause 400ms, vibrate 1200ms
+    vibrationPattern: Int64List.fromList([0, 800, 400, 800, 400, 1200]),
   );
 
   /// Returns true if a local notifications platform plugin is registered in the current runtime.
@@ -83,11 +96,12 @@ class NotificationService {
       },
     );
 
-    // 3. Create high-importance notification channel for Android 8.0+ (API 26+)
+    // 3. Create high-importance notification channels for Android 8.0+ (API 26+)
     if (!kIsWeb && defaultTargetPlatform == TargetPlatform.android) {
       final androidImplementation = _notificationsPlugin
           .resolvePlatformSpecificImplementation<AndroidFlutterLocalNotificationsPlugin>();
       await androidImplementation?.createNotificationChannel(_alarmChannel);
+      await androidImplementation?.createNotificationChannel(_discreetChannel);
     }
 
     _isInitialized = true;
@@ -145,16 +159,28 @@ class NotificationService {
     // Generate unique stable notification ID from medication id
     final int notificationId = med.id.hashCode.abs() % 2147483647;
 
+    // Query active notification mode ('sound' vs 'vibrate_only')
+    String mode = 'sound';
+    try {
+      mode = await DatabaseHelper.instance.getNotificationMode();
+    } catch (_) {}
+
+    final bool isDiscreet = mode == 'vibrate_only';
+    final targetChannel = isDiscreet ? _discreetChannel : _alarmChannel;
+
     // High-contrast, high-priority alarm notification details
     final AndroidNotificationDetails androidDetails = AndroidNotificationDetails(
-      _alarmChannel.id,
-      _alarmChannel.name,
-      channelDescription: _alarmChannel.description,
-      importance: Importance.max,
+      targetChannel.id,
+      targetChannel.name,
+      channelDescription: targetChannel.description,
+      importance: isDiscreet ? Importance.high : Importance.max,
       priority: Priority.high,
+      playSound: !isDiscreet,
+      enableVibration: true,
+      vibrationPattern: isDiscreet ? _discreetChannel.vibrationPattern : null,
       fullScreenIntent: true,
-      category: AndroidNotificationCategory.alarm,
-      audioAttributesUsage: AudioAttributesUsage.alarm,
+      category: isDiscreet ? AndroidNotificationCategory.reminder : AndroidNotificationCategory.alarm,
+      audioAttributesUsage: isDiscreet ? AudioAttributesUsage.notification : AudioAttributesUsage.alarm,
       color: med.isHighRisk ? const Color(0xFFDC2626) : const Color(0xFF0F172A),
       styleInformation: BigTextStyleInformation(
         med.isHighRisk
@@ -204,24 +230,35 @@ class NotificationService {
     await initialize();
     if (!isPlatformAvailable) return;
 
-    const AndroidNotificationDetails androidDetails = AndroidNotificationDetails(
-      'medremind_alarms_channel',
-      'Medication Alarms',
-      channelDescription: 'High-priority daily medication alarms and critical overdose safety alerts',
-      importance: Importance.max,
+    String mode = 'sound';
+    try {
+      mode = await DatabaseHelper.instance.getNotificationMode();
+    } catch (_) {}
+
+    final bool isDiscreet = mode == 'vibrate_only';
+    final targetChannel = isDiscreet ? _discreetChannel : _alarmChannel;
+
+    final AndroidNotificationDetails androidDetails = AndroidNotificationDetails(
+      targetChannel.id,
+      targetChannel.name,
+      channelDescription: targetChannel.description,
+      importance: isDiscreet ? Importance.high : Importance.max,
       priority: Priority.high,
-      playSound: true,
+      playSound: !isDiscreet,
       enableVibration: true,
+      vibrationPattern: isDiscreet ? _discreetChannel.vibrationPattern : null,
     );
 
-    const NotificationDetails notificationDetails = NotificationDetails(
+    final NotificationDetails notificationDetails = NotificationDetails(
       android: androidDetails,
     );
 
     await _notificationsPlugin.show(
       id: 999999,
-      title: '🔔 MedRemind Test Alert',
-      body: 'Notifications & sound are working properly on this device!',
+      title: isDiscreet ? '📳 MedRemind Silent & Vibrate Alert' : '🔔 MedRemind Sound Alert',
+      body: isDiscreet
+          ? 'Silent mode active. Repeating vibration pulses triggered without noise.'
+          : 'Normal mode active. Audio chime and vibration working properly!',
       notificationDetails: notificationDetails,
     );
   }

@@ -15,6 +15,11 @@ class DatabaseHelper {
   static const String tableMedications = 'medications';
   static const String tableHydration = 'daily_hydration';
   static const String tableEmergencyProfile = 'emergency_profile';
+  static const String tableAppSettings = 'app_settings';
+
+  // App Settings Column definitions
+  static const String columnSettingKey = 'key';
+  static const String columnSettingValue = 'value';
 
   // Medication Column definitions
   static const String columnId = 'id';
@@ -116,6 +121,17 @@ class DatabaseHelper {
 
     await _ensureHydrationTable(db);
     await _ensureEmergencyProfileTable(db);
+    await _ensureAppSettingsTable(db);
+  }
+
+  /// Ensures the settings key-value table exists.
+  Future<void> _ensureAppSettingsTable(Database db) async {
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS $tableAppSettings (
+        $columnSettingKey TEXT PRIMARY KEY,
+        $columnSettingValue TEXT NOT NULL
+      )
+    ''');
   }
 
   /// Ensures the hydration table exists even if migrated from an earlier SQLite version.
@@ -418,6 +434,54 @@ class DatabaseHelper {
     if (db != null) {
       await db.close();
       _database = null;
+    }
+  }
+
+  // ==========================================
+  // App Settings / Notification Mode Methods
+  // ==========================================
+
+  /// Gets the current notification mode ('sound' vs 'vibrate_only').
+  /// Defaults to 'sound' mode.
+  Future<String> getNotificationMode() async {
+    final db = await database;
+    await _ensureAppSettingsTable(db);
+
+    final List<Map<String, dynamic>> maps = await db.query(
+      tableAppSettings,
+      where: '$columnSettingKey = ?',
+      whereArgs: ['notification_mode'],
+      limit: 1,
+    );
+
+    if (maps.isNotEmpty) {
+      return (maps.first[columnSettingValue] as String?) ?? 'sound';
+    }
+    return 'sound';
+  }
+
+  /// Sets and persists the notification mode ('sound' vs 'vibrate_only').
+  Future<void> setNotificationMode(String mode) async {
+    final db = await database;
+    await _ensureAppSettingsTable(db);
+
+    await db.insert(
+      tableAppSettings,
+      {
+        columnSettingKey: 'notification_mode',
+        columnSettingValue: mode,
+      },
+      conflictAlgorithm: ConflictAlgorithm.replace,
+    );
+
+    // Reschedule all active medication alarms using the new channel
+    final medications = await getAllMedications();
+    for (final med in medications) {
+      if (!med.isTaken) {
+        try {
+          await NotificationService.instance.scheduleMedicationAlarm(med);
+        } catch (_) {}
+      }
     }
   }
 }
