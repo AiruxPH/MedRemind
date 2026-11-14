@@ -2,6 +2,7 @@ import 'package:flutter/foundation.dart';
 import 'package:path/path.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 import 'package:sqflite_common_ffi_web/sqflite_ffi_web.dart';
+import '../models/adherence_log.dart';
 import '../models/emergency_profile.dart';
 import '../models/medication.dart';
 import '../services/notification_service.dart';
@@ -16,6 +17,15 @@ class DatabaseHelper {
   static const String tableHydration = 'daily_hydration';
   static const String tableEmergencyProfile = 'emergency_profile';
   static const String tableAppSettings = 'app_settings';
+  static const String tableAdherenceLogs = 'adherence_logs';
+
+  // Adherence Log Column definitions
+  static const String columnLogId = 'id';
+  static const String columnLogMedicationId = 'medicationId';
+  static const String columnLogMedicationName = 'medicationName';
+  static const String columnLogAction = 'action';
+  static const String columnLogTimestamp = 'timestamp';
+  static const String columnLogScheduledTime = 'scheduledTime';
 
   // App Settings Column definitions
   static const String columnSettingKey = 'key';
@@ -122,6 +132,21 @@ class DatabaseHelper {
     await _ensureHydrationTable(db);
     await _ensureEmergencyProfileTable(db);
     await _ensureAppSettingsTable(db);
+    await _ensureAdherenceLogsTable(db);
+  }
+
+  /// Ensures the adherence logs table exists.
+  Future<void> _ensureAdherenceLogsTable(Database db) async {
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS $tableAdherenceLogs (
+        $columnLogId INTEGER PRIMARY KEY AUTOINCREMENT,
+        $columnLogMedicationId TEXT NOT NULL,
+        $columnLogMedicationName TEXT NOT NULL,
+        $columnLogAction TEXT NOT NULL,
+        $columnLogTimestamp INTEGER NOT NULL,
+        $columnLogScheduledTime TEXT
+      )
+    ''');
   }
 
   /// Ensures the settings key-value table exists.
@@ -483,6 +508,29 @@ class DatabaseHelper {
         } catch (_) {}
       }
     }
+  }
+
+  // ==========================================
+  // Adherence History Log Methods
+  // ==========================================
+
+  /// Inserts a new adherence log record (taken, snoozed, skipped).
+  Future<int> insertAdherenceLog(AdherenceLog log) async {
+    final db = await database;
+    await _ensureAdherenceLogsTable(db);
+    return await db.insert(tableAdherenceLogs, log.toMap());
+  }
+
+  /// Fetches all adherence history logs, ordered from newest to oldest.
+  Future<List<AdherenceLog>> getAllAdherenceLogs({int limit = 50}) async {
+    final db = await database;
+    await _ensureAdherenceLogsTable(db);
+    final List<Map<String, dynamic>> maps = await db.query(
+      tableAdherenceLogs,
+      orderBy: '$columnLogTimestamp DESC',
+      limit: limit,
+    );
+    return maps.map((m) => AdherenceLog.fromMap(m)).toList();
   }
 }
 

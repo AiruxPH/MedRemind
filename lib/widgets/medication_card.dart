@@ -15,12 +15,16 @@ import '../models/medication.dart';
 class MedicationCard extends StatelessWidget {
   final Medication medication;
   final VoidCallback onToggleTaken;
+  final VoidCallback? onSnooze;
+  final VoidCallback? onSkip;
   final VoidCallback? onTapDetails;
 
   const MedicationCard({
     super.key,
     required this.medication,
     required this.onToggleTaken,
+    this.onSnooze,
+    this.onSkip,
     this.onTapDetails,
   });
 
@@ -131,11 +135,8 @@ class MedicationCard extends StatelessWidget {
 
                 const SizedBox(height: 8),
 
-                // Bottom Row: Scheduled Time Window + Sync Status
-                Wrap(
-                  spacing: 6,
-                  runSpacing: 4,
-                  crossAxisAlignment: WrapCrossAlignment.center,
+                // Bottom Row: Scheduled Time Window + Sync Status + Snooze & Skip Actions
+                Row(
                   children: [
                     // High-contrast Scheduled Time Badge
                     Container(
@@ -165,8 +166,10 @@ class MedicationCard extends StatelessWidget {
                         ],
                       ),
                     ),
+                    const SizedBox(width: 6),
                     _buildSyncStatusBadge(),
-                    if (isTaken)
+                    if (isTaken) ...[
+                      const SizedBox(width: 6),
                       Container(
                         padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
                         decoration: BoxDecoration(
@@ -183,6 +186,66 @@ class MedicationCard extends StatelessWidget {
                           ),
                         ),
                       ),
+                    ],
+                    const Spacer(),
+                    // Quick Action Buttons: Snooze & Skip
+                    if (!isTaken) ...[
+                      InkWell(
+                        onTap: onSnooze,
+                        borderRadius: BorderRadius.circular(6),
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                          decoration: BoxDecoration(
+                            color: const Color(0xFFFEF3C7),
+                            borderRadius: BorderRadius.circular(6),
+                            border: Border.all(color: const Color(0xFFD97706), width: 1),
+                          ),
+                          child: const Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Icon(Icons.snooze_rounded, size: 14, color: Color(0xFFB45309)),
+                              SizedBox(width: 3),
+                              Text(
+                                'Snooze',
+                                style: TextStyle(
+                                  fontSize: 11,
+                                  fontWeight: FontWeight.w800,
+                                  color: Color(0xFFB45309),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 6),
+                      InkWell(
+                        onTap: onSkip,
+                        borderRadius: BorderRadius.circular(6),
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                          decoration: BoxDecoration(
+                            color: const Color(0xFFF1F5F9),
+                            borderRadius: BorderRadius.circular(6),
+                            border: Border.all(color: const Color(0xFF94A3B8), width: 1),
+                          ),
+                          child: const Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Icon(Icons.skip_next_rounded, size: 14, color: Color(0xFF64748B)),
+                              SizedBox(width: 3),
+                              Text(
+                                'Skip',
+                                style: TextStyle(
+                                  fontSize: 11,
+                                  fontWeight: FontWeight.w800,
+                                  color: Color(0xFF475569),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ],
                   ],
                 ),
 

@@ -161,8 +161,8 @@ void main() {
       expect(find.text('HIGH-RISK MEDICATION • OVERDOSE WARNING'), findsWidgets);
       expect(find.textContaining('Painkillers'), findsWidgets);
       expect(find.textContaining('Cetirizine'), findsWidgets);
-      expect(find.text('MEDICATION TAKEN'), findsWidgets);
-      expect(find.text('MARK AS TAKEN'), findsWidgets);
+      expect(find.text('TAKEN'), findsWidgets);
+      expect(find.text('MARK TAKEN'), findsWidgets);
 
       // Switch to Tab 2: Hydration
       await tester.tap(find.text('Hydration'));

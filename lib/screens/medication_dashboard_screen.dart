@@ -1,9 +1,12 @@
 import 'package:flutter/material.dart';
 import '../data/mock_medications.dart';
 import '../database/database_helper.dart';
+import '../models/adherence_log.dart';
 import '../models/medication.dart';
 import '../services/notification_service.dart';
+import '../widgets/adherence_history_modal.dart';
 import '../widgets/medication_card.dart';
+import '../widgets/settings_modal.dart';
 
 /// High-Contrast, Senior-Friendly Medication Dashboard UI Screen.
 /// Fetches, updates, inserts, and deletes medication records directly via
@@ -114,6 +117,18 @@ class _MedicationDashboardScreenState extends State<MedicationDashboardScreen> {
     // Persist mutation directly to SQLite database
     await _dbHelper.updateMedication(updatedMed);
 
+    // Record in Adherence History Log
+    final now = DateTime.now().millisecondsSinceEpoch;
+    await _dbHelper.insertAdherenceLog(
+      AdherenceLog(
+        medicationId: med.id,
+        medicationName: med.name,
+        action: willBeTaken ? 'taken' : 'un-taken',
+        timestamp: now,
+        scheduledTime: med.scheduledTime,
+      ),
+    );
+
     // Refresh from SQLite to ensure UI is 100% synchronized with local storage
     await _loadMedications();
 
@@ -149,6 +164,79 @@ class _MedicationDashboardScreenState extends State<MedicationDashboardScreen> {
             await _dbHelper.updateMedication(reverted);
             await _loadMedications();
           },
+        ),
+      ),
+    );
+  }
+
+  /// Handles snoozing a medication reminder by 10 minutes
+  Future<void> _handleSnooze(Medication med) async {
+    final now = DateTime.now().millisecondsSinceEpoch;
+    await NotificationService.instance.snoozeMedication(med, minutes: 10);
+    await _dbHelper.insertAdherenceLog(
+      AdherenceLog(
+        medicationId: med.id,
+        medicationName: med.name,
+        action: 'snoozed',
+        timestamp: now,
+        scheduledTime: med.scheduledTime,
+      ),
+    );
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).hideCurrentSnackBar();
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        behavior: SnackBarBehavior.floating,
+        backgroundColor: const Color(0xFFD97706),
+        content: Text(
+          '⏰ ${med.name} snoozed for 10 minutes.',
+          style: const TextStyle(fontWeight: FontWeight.bold, color: Colors.white),
+        ),
+      ),
+    );
+  }
+
+  /// Handles skipping a medication dose
+  Future<void> _handleSkip(Medication med) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Skip Dose?'),
+        content: Text('Are you sure you want to skip ${med.name} for today?'),
+        actions: [
+          TextButton(onPressed: () => Navigator.of(ctx).pop(false), child: const Text('CANCEL')),
+          ElevatedButton(
+            style: ElevatedButton.styleFrom(backgroundColor: const Color(0xFF64748B), foregroundColor: Colors.white),
+            onPressed: () => Navigator.of(ctx).pop(true),
+            child: const Text('SKIP DOSE'),
+          ),
+        ],
+      ),
+    );
+
+    if (confirmed != true) return;
+
+    final now = DateTime.now().millisecondsSinceEpoch;
+    await NotificationService.instance.cancelMedicationAlarm(med.id);
+    await _dbHelper.insertAdherenceLog(
+      AdherenceLog(
+        medicationId: med.id,
+        medicationName: med.name,
+        action: 'skipped',
+        timestamp: now,
+        scheduledTime: med.scheduledTime,
+      ),
+    );
+
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).hideCurrentSnackBar();
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        behavior: SnackBarBehavior.floating,
+        backgroundColor: const Color(0xFF475569),
+        content: Text(
+          '⏭ ${med.name} dose marked as skipped.',
+          style: const TextStyle(fontWeight: FontWeight.bold, color: Colors.white),
         ),
       ),
     );
@@ -413,8 +501,10 @@ class _MedicationDashboardScreenState extends State<MedicationDashboardScreen> {
     final dosageController = TextEditingController();
     final instructionController = TextEditingController();
 
-    TimeOfDay startTime = const TimeOfDay(hour: 8, minute: 0);
-    TimeOfDay endTime = const TimeOfDay(hour: 9, minute: 0);
+    // Schedule Type: 'interval' (e.g. Every 2 hours, Every 8 hours) vs 'time' (Alarm Clock Time)
+    String scheduleType = 'time'; // 'interval' or 'time'
+    int selectedIntervalHours = 8;
+    TimeOfDay selectedSpecificTime = const TimeOfDay(hour: 8, minute: 0);
 
     await showDialog<void>(
       context: context,
@@ -422,14 +512,16 @@ class _MedicationDashboardScreenState extends State<MedicationDashboardScreen> {
       builder: (ctx) {
         return StatefulBuilder(
           builder: (dialogContext, setModalState) {
-            String formatTime(TimeOfDay t) {
+            String formatClockTime(TimeOfDay t) {
               final hourOfPeriod = t.hourOfPeriod == 0 ? 12 : t.hourOfPeriod;
               final minute = t.minute.toString().padLeft(2, '0');
               final period = t.period == DayPeriod.am ? 'AM' : 'PM';
               return '$hourOfPeriod:$minute $period';
             }
 
-            final timeRangeDisplay = '${formatTime(startTime)} - ${formatTime(endTime)}';
+            final finalScheduleString = scheduleType == 'interval'
+                ? 'Every $selectedIntervalHours Hours'
+                : formatClockTime(selectedSpecificTime);
 
             return Dialog(
               backgroundColor: Colors.white,
@@ -503,7 +595,9 @@ class _MedicationDashboardScreenState extends State<MedicationDashboardScreen> {
                         ),
                         const SizedBox(height: 14),
 
-                        // Interactive Clickable Scheduled Time Window Adjuster (From and To)
+                        // REVISED SCHEDULE SELECTOR: 2 Distinct Options
+                        // 1. Repeating Interval (Every X Hours)
+                        // 2. Exact Clock Alarm Time (e.g. 08:00 AM)
                         Container(
                           padding: const EdgeInsets.all(12),
                           decoration: BoxDecoration(
@@ -516,10 +610,10 @@ class _MedicationDashboardScreenState extends State<MedicationDashboardScreen> {
                             children: [
                               const Row(
                                 children: [
-                                  Icon(Icons.schedule_rounded, size: 20, color: Color(0xFF0F172A)),
+                                  Icon(Icons.alarm_rounded, size: 20, color: Color(0xFF0F172A)),
                                   SizedBox(width: 8),
                                   Text(
-                                    'Scheduled Time Window',
+                                    'Medication Schedule',
                                     style: TextStyle(
                                       fontSize: 15,
                                       fontWeight: FontWeight.w800,
@@ -529,108 +623,139 @@ class _MedicationDashboardScreenState extends State<MedicationDashboardScreen> {
                                 ],
                               ),
                               const SizedBox(height: 10),
+                              // 2 Category Selector Tabs
                               Row(
                                 children: [
-                                  // FROM TIME BUTTON
                                   Expanded(
                                     child: InkWell(
-                                      onTap: () async {
-                                        final picked = await showTimePicker(
-                                          context: ctx,
-                                          initialTime: startTime,
-                                          helpText: 'SELECT "FROM" TIME',
-                                        );
-                                        if (picked != null) {
-                                          setModalState(() {
-                                            startTime = picked;
-                                          });
-                                        }
-                                      },
-                                      borderRadius: BorderRadius.circular(10),
+                                      onTap: () => setModalState(() => scheduleType = 'time'),
+                                      borderRadius: BorderRadius.circular(8),
                                       child: Container(
-                                        padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 8),
+                                        padding: const EdgeInsets.symmetric(vertical: 8),
                                         decoration: BoxDecoration(
-                                          color: Colors.white,
-                                          borderRadius: BorderRadius.circular(10),
-                                          border: Border.all(color: const Color(0xFF0F172A), width: 1.5),
+                                          color: scheduleType == 'time' ? const Color(0xFF0F172A) : Colors.white,
+                                          borderRadius: BorderRadius.circular(8),
+                                          border: Border.all(
+                                            color: scheduleType == 'time' ? const Color(0xFF0F172A) : const Color(0xFFCBD5E1),
+                                            width: 1.5,
+                                          ),
                                         ),
-                                        child: Column(
-                                          children: [
-                                            const Text(
-                                              'FROM',
-                                              style: TextStyle(
-                                                fontSize: 11,
-                                                fontWeight: FontWeight.w900,
-                                                color: Color(0xFF64748B),
-                                              ),
-                                            ),
-                                            const SizedBox(height: 2),
-                                            Text(
-                                              formatTime(startTime),
-                                              style: const TextStyle(
-                                                fontSize: 15,
-                                                fontWeight: FontWeight.w900,
-                                                color: Color(0xFF0F172A),
-                                              ),
-                                            ),
-                                          ],
+                                        child: Text(
+                                          'Alarm Clock Time',
+                                          textAlign: TextAlign.center,
+                                          style: TextStyle(
+                                            fontSize: 13,
+                                            fontWeight: FontWeight.w800,
+                                            color: scheduleType == 'time' ? Colors.white : const Color(0xFF334155),
+                                          ),
                                         ),
                                       ),
                                     ),
                                   ),
-                                  const Padding(
-                                    padding: EdgeInsets.symmetric(horizontal: 8.0),
-                                    child: Icon(Icons.arrow_forward_rounded, size: 20, color: Color(0xFF64748B)),
-                                  ),
-                                  // TO TIME BUTTON
+                                  const SizedBox(width: 8),
                                   Expanded(
                                     child: InkWell(
-                                      onTap: () async {
-                                        final picked = await showTimePicker(
-                                          context: ctx,
-                                          initialTime: endTime,
-                                          helpText: 'SELECT "TO" TIME',
-                                        );
-                                        if (picked != null) {
-                                          setModalState(() {
-                                            endTime = picked;
-                                          });
-                                        }
-                                      },
-                                      borderRadius: BorderRadius.circular(10),
+                                      onTap: () => setModalState(() => scheduleType = 'interval'),
+                                      borderRadius: BorderRadius.circular(8),
                                       child: Container(
-                                        padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 8),
+                                        padding: const EdgeInsets.symmetric(vertical: 8),
                                         decoration: BoxDecoration(
-                                          color: Colors.white,
-                                          borderRadius: BorderRadius.circular(10),
-                                          border: Border.all(color: const Color(0xFF0F172A), width: 1.5),
+                                          color: scheduleType == 'interval' ? const Color(0xFF0F172A) : Colors.white,
+                                          borderRadius: BorderRadius.circular(8),
+                                          border: Border.all(
+                                            color: scheduleType == 'interval' ? const Color(0xFF0F172A) : const Color(0xFFCBD5E1),
+                                            width: 1.5,
+                                          ),
                                         ),
-                                        child: Column(
-                                          children: [
-                                            const Text(
-                                              'TO',
-                                              style: TextStyle(
-                                                fontSize: 11,
-                                                fontWeight: FontWeight.w900,
-                                                color: Color(0xFF64748B),
-                                              ),
-                                            ),
-                                            const SizedBox(height: 2),
-                                            Text(
-                                              formatTime(endTime),
-                                              style: const TextStyle(
-                                                fontSize: 15,
-                                                fontWeight: FontWeight.w900,
-                                                color: Color(0xFF0F172A),
-                                              ),
-                                            ),
-                                          ],
+                                        child: Text(
+                                          'Every X Hours',
+                                          textAlign: TextAlign.center,
+                                          style: TextStyle(
+                                            fontSize: 13,
+                                            fontWeight: FontWeight.w800,
+                                            color: scheduleType == 'interval' ? Colors.white : const Color(0xFF334155),
+                                          ),
                                         ),
                                       ),
                                     ),
                                   ),
                                 ],
                               ),
+                              const SizedBox(height: 12),
+
+                              if (scheduleType == 'time') ...[
+                                // Exact Alarm Time Picker
+                                InkWell(
+                                  onTap: () async {
+                                    final picked = await showTimePicker(
+                                      context: ctx,
+                                      initialTime: selectedSpecificTime,
+                                      helpText: 'SELECT ALARM TIME',
+                                    );
+                                    if (picked != null) {
+                                      setModalState(() {
+                                        selectedSpecificTime = picked;
+                                      });
+                                    }
+                                  },
+                                  borderRadius: BorderRadius.circular(10),
+                                  child: Container(
+                                    padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+                                    decoration: BoxDecoration(
+                                      color: Colors.white,
+                                      borderRadius: BorderRadius.circular(10),
+                                      border: Border.all(color: const Color(0xFF0F172A), width: 1.8),
+                                    ),
+                                    child: Row(
+                                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                                      children: [
+                                        const Text(
+                                          'Alarm Clock Time:',
+                                          style: TextStyle(fontSize: 14, fontWeight: FontWeight.w700),
+                                        ),
+                                        Row(
+                                          children: [
+                                            const Icon(Icons.access_time_filled, size: 18, color: Color(0xFF0F172A)),
+                                            const SizedBox(width: 6),
+                                            Text(
+                                              formatClockTime(selectedSpecificTime),
+                                              style: const TextStyle(
+                                                fontSize: 16,
+                                                fontWeight: FontWeight.w900,
+                                                color: Color(0xFF0F172A),
+                                              ),
+                                            ),
+                                          ],
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                ),
+                              ] else ...[
+                                // Interval Options: Every 2h, 4h, 6h, 8h, 12h
+                                Wrap(
+                                  spacing: 8,
+                                  runSpacing: 6,
+                                  children: [2, 4, 6, 8, 12].map((hours) {
+                                    final isSelected = selectedIntervalHours == hours;
+                                    return ChoiceChip(
+                                      label: Text('Every $hours Hours'),
+                                      selected: isSelected,
+                                      onSelected: (val) {
+                                        if (val) {
+                                          setModalState(() => selectedIntervalHours = hours);
+                                        }
+                                      },
+                                      selectedColor: const Color(0xFF0F172A),
+                                      backgroundColor: Colors.white,
+                                      labelStyle: TextStyle(
+                                        color: isSelected ? Colors.white : const Color(0xFF0F172A),
+                                        fontWeight: FontWeight.w800,
+                                      ),
+                                    );
+                                  }).toList(),
+                                ),
+                              ],
                             ],
                           ),
                         ),
@@ -658,7 +783,7 @@ class _MedicationDashboardScreenState extends State<MedicationDashboardScreen> {
                                 id: 'med_${DateTime.now().millisecondsSinceEpoch}',
                                 name: name,
                                 dosage: dosageController.text.trim().isEmpty ? '1 Tablet' : dosageController.text.trim(),
-                                scheduledTime: timeRangeDisplay,
+                                scheduledTime: finalScheduleString,
                                 instructions: instructionController.text.trim().isEmpty
                                     ? 'Take as prescribed.'
                                     : instructionController.text.trim(),
@@ -755,6 +880,30 @@ class _MedicationDashboardScreenState extends State<MedicationDashboardScreen> {
           ],
         ),
         actions: [
+          // Adherence History Log button
+          IconButton(
+            onPressed: () {
+              showModalBottomSheet(
+                context: context,
+                isScrollControlled: true,
+                backgroundColor: Colors.transparent,
+                builder: (ctx) => const AdherenceHistoryModal(),
+              );
+            },
+            icon: const Icon(Icons.history_rounded, color: Colors.white),
+            tooltip: 'Adherence History',
+          ),
+          // App Settings (Font Size, Dark/Light Mode)
+          IconButton(
+            onPressed: () {
+              showDialog(
+                context: context,
+                builder: (ctx) => const SettingsModal(),
+              );
+            },
+            icon: const Icon(Icons.settings_outlined, color: Colors.white),
+            tooltip: 'Settings (Theme & Font Size)',
+          ),
           // 1-Tap Discreet/Silent Mode Switcher (Meeting / Exam mode)
           IconButton(
             onPressed: () async {
@@ -978,6 +1127,8 @@ class _MedicationDashboardScreenState extends State<MedicationDashboardScreen> {
                                 child: MedicationCard(
                                   medication: med,
                                   onToggleTaken: () => _handleToggleTaken(med),
+                                  onSnooze: () => _handleSnooze(med),
+                                  onSkip: () => _handleSkip(med),
                                 ),
                               ),
                             );

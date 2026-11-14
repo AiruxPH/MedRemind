@@ -5,6 +5,7 @@ import 'package:flutter_timezone/flutter_timezone.dart';
 import 'package:timezone/data/latest_all.dart' as tz;
 import 'package:timezone/timezone.dart' as tz;
 import '../database/database_helper.dart';
+import '../models/adherence_log.dart';
 import '../models/medication.dart';
 
 /// Offline-First Notification and Alarm Service for MedRemind.
@@ -91,8 +92,11 @@ class NotificationService {
 
     await _notificationsPlugin.initialize(
       settings: initializationSettings,
-      onDidReceiveNotificationResponse: (NotificationResponse response) {
-        debugPrint('Notification tapped with payload: ${response.payload}');
+      onDidReceiveNotificationResponse: (NotificationResponse response) async {
+        debugPrint('Notification tapped with payload: ${response.payload}, actionId: ${response.actionId}');
+        if (response.payload != null && response.actionId != null) {
+          await _handleNotificationAction(response.payload!, response.actionId!);
+        }
       },
     );
 
@@ -179,6 +183,27 @@ class NotificationService {
       enableVibration: true,
       vibrationPattern: isDiscreet ? _discreetChannel.vibrationPattern : null,
       fullScreenIntent: true,
+      visibility: NotificationVisibility.public,
+      actions: <AndroidNotificationAction>[
+        const AndroidNotificationAction(
+          'action_taken',
+          'TAKEN',
+          showsUserInterface: false,
+          cancelNotification: true,
+        ),
+        const AndroidNotificationAction(
+          'action_snooze',
+          'SNOOZE (10m)',
+          showsUserInterface: false,
+          cancelNotification: true,
+        ),
+        const AndroidNotificationAction(
+          'action_skip',
+          'SKIP',
+          showsUserInterface: false,
+          cancelNotification: true,
+        ),
+      ],
       category: isDiscreet ? AndroidNotificationCategory.reminder : AndroidNotificationCategory.alarm,
       audioAttributesUsage: isDiscreet ? AudioAttributesUsage.notification : AudioAttributesUsage.alarm,
       color: med.isHighRisk ? const Color(0xFFDC2626) : const Color(0xFF0F172A),
@@ -223,6 +248,102 @@ class NotificationService {
     } catch (e) {
       debugPrint('Error scheduling exact alarm for ${med.name}: $e');
     }
+  }
+
+  /// Handles interactive action buttons directly from the notification tray (Taken, Snooze, Skip)
+  Future<void> _handleNotificationAction(String medicationId, String actionId) async {
+    try {
+      final med = await DatabaseHelper.instance.getMedicationById(medicationId);
+      if (med == null) return;
+
+      final now = DateTime.now().millisecondsSinceEpoch;
+
+      if (actionId == 'action_taken') {
+        // Mark as taken in SQLite
+        await DatabaseHelper.instance.updateMedication(med.copyWith(isTaken: true));
+        // Log adherence
+        await DatabaseHelper.instance.insertAdherenceLog(
+          AdherenceLog(
+            medicationId: med.id,
+            medicationName: med.name,
+            action: 'taken',
+            timestamp: now,
+            scheduledTime: med.scheduledTime,
+          ),
+        );
+      } else if (actionId == 'action_snooze') {
+        // Snooze by 10 minutes
+        await snoozeMedication(med, minutes: 10);
+        await DatabaseHelper.instance.insertAdherenceLog(
+          AdherenceLog(
+            medicationId: med.id,
+            medicationName: med.name,
+            action: 'snoozed',
+            timestamp: now,
+            scheduledTime: med.scheduledTime,
+          ),
+        );
+      } else if (actionId == 'action_skip') {
+        // Cancel notification and log skip
+        await cancelMedicationAlarm(med.id);
+        await DatabaseHelper.instance.insertAdherenceLog(
+          AdherenceLog(
+            medicationId: med.id,
+            medicationName: med.name,
+            action: 'skipped',
+            timestamp: now,
+            scheduledTime: med.scheduledTime,
+          ),
+        );
+      }
+    } catch (e) {
+      debugPrint('Error handling notification action: $e');
+    }
+  }
+
+  /// Snoozes a medication notification by a given number of minutes (defaults to 10 minutes).
+  Future<void> snoozeMedication(Medication med, {int minutes = 10}) async {
+    await initialize();
+    if (!isPlatformAvailable) return;
+
+    final tz.TZDateTime snoozeTime = tz.TZDateTime.now(tz.local).add(Duration(minutes: minutes));
+    final int notificationId = (med.id.hashCode.abs() + 1000) % 2147483647;
+
+    String mode = 'sound';
+    try {
+      mode = await DatabaseHelper.instance.getNotificationMode();
+    } catch (_) {}
+
+    final bool isDiscreet = mode == 'vibrate_only';
+    final targetChannel = isDiscreet ? _discreetChannel : _alarmChannel;
+
+    final AndroidNotificationDetails androidDetails = AndroidNotificationDetails(
+      targetChannel.id,
+      targetChannel.name,
+      channelDescription: targetChannel.description,
+      importance: isDiscreet ? Importance.high : Importance.max,
+      priority: Priority.high,
+      playSound: !isDiscreet,
+      enableVibration: true,
+      vibrationPattern: isDiscreet ? _discreetChannel.vibrationPattern : null,
+      fullScreenIntent: true,
+      visibility: NotificationVisibility.public,
+      actions: <AndroidNotificationAction>[
+        const AndroidNotificationAction('action_taken', 'TAKEN', showsUserInterface: false, cancelNotification: true),
+        const AndroidNotificationAction('action_snooze', 'SNOOZE (10m)', showsUserInterface: false, cancelNotification: true),
+        const AndroidNotificationAction('action_skip', 'SKIP', showsUserInterface: false, cancelNotification: true),
+      ],
+    );
+
+    await _notificationsPlugin.zonedSchedule(
+      id: notificationId,
+      title: '⏰ Snoozed Reminder: ${med.name}',
+      body: 'Time for ${med.dosage}. Tap to open or choose an action.',
+      scheduledDate: snoozeTime,
+      notificationDetails: NotificationDetails(android: androidDetails),
+      androidScheduleMode: AndroidScheduleMode.exactAllowWhileIdle,
+      payload: med.id,
+    );
   }
 
   /// Triggers an immediate test notification to confirm device audio, vibration, and notification permissions
