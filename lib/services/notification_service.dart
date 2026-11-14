@@ -1,6 +1,7 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
+import 'package:flutter_timezone/flutter_timezone.dart';
 import 'package:timezone/data/latest_all.dart' as tz;
 import 'package:timezone/timezone.dart' as tz;
 import '../models/medication.dart';
@@ -50,10 +51,16 @@ class NotificationService {
     // 1. Initialize timezone database for exact local scheduling
     tz.initializeTimeZones();
     try {
-      final String currentTimeZone = DateTime.now().timeZoneName;
-      tz.setLocalLocation(tz.getLocation(currentTimeZone));
+      final info = await FlutterTimezone.getLocalTimezone();
+      final String timeZoneName = info.identifier;
+      tz.setLocalLocation(tz.getLocation(timeZoneName));
     } catch (_) {
-      tz.setLocalLocation(tz.local);
+      try {
+        final String currentTimeZone = DateTime.now().timeZoneName;
+        tz.setLocalLocation(tz.getLocation(currentTimeZone));
+      } catch (_) {
+        tz.setLocalLocation(tz.local);
+      }
     }
 
     if (!isPlatformAvailable) {
@@ -190,6 +197,33 @@ class NotificationService {
     } catch (e) {
       debugPrint('Error scheduling exact alarm for ${med.name}: $e');
     }
+  }
+
+  /// Triggers an immediate test notification to confirm device audio, vibration, and notification permissions
+  Future<void> showTestNotification() async {
+    await initialize();
+    if (!isPlatformAvailable) return;
+
+    const AndroidNotificationDetails androidDetails = AndroidNotificationDetails(
+      'medremind_alarms_channel',
+      'Medication Alarms',
+      channelDescription: 'High-priority daily medication alarms and critical overdose safety alerts',
+      importance: Importance.max,
+      priority: Priority.high,
+      playSound: true,
+      enableVibration: true,
+    );
+
+    const NotificationDetails notificationDetails = NotificationDetails(
+      android: androidDetails,
+    );
+
+    await _notificationsPlugin.show(
+      id: 999999,
+      title: '🔔 MedRemind Test Alert',
+      body: 'Notifications & sound are working properly on this device!',
+      notificationDetails: notificationDetails,
+    );
   }
 
   /// Cancels an existing medication alarm by its ID.

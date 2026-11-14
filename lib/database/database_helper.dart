@@ -192,12 +192,27 @@ class DatabaseHelper {
     map[columnUpdatedAt] = now;
     map[columnIsSynced] = 0; // false in SQLite integer representation
 
-    return await db.update(
+    final result = await db.update(
       tableMedications,
       map,
       where: '$columnId = ?',
       whereArgs: [medication.id],
     );
+
+    // Reschedule or update offline alarm for the medication
+    try {
+      if (medication.isTaken) {
+        // If marked as taken today, cancel today's alarm to avoid redundant alerts
+        await NotificationService.instance.cancelMedicationAlarm(medication.id);
+      } else {
+        // If un-taken or modified, ensure the scheduled alarm is active
+        await NotificationService.instance.scheduleMedicationAlarm(medication);
+      }
+    } catch (e) {
+      debugPrint('Notification rescheduling on update skipped/failed: $e');
+    }
+
+    return result;
   }
 
   /// Deletes a medication record by its unique ID.
@@ -255,6 +270,15 @@ class DatabaseHelper {
     if (existing.isEmpty) {
       for (final med in initialList) {
         await insertMedication(med);
+      }
+    } else {
+      // Ensure all un-taken medications have active scheduled alarms
+      for (final med in existing) {
+        if (!med.isTaken) {
+          try {
+            await NotificationService.instance.scheduleMedicationAlarm(med);
+          } catch (_) {}
+        }
       }
     }
   }

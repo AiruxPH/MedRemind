@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import '../data/mock_medications.dart';
 import '../database/database_helper.dart';
 import '../models/medication.dart';
+import '../services/notification_service.dart';
 import '../widgets/medication_card.dart';
 
 /// High-Contrast, Senior-Friendly Medication Dashboard UI Screen.
@@ -87,9 +88,16 @@ class _MedicationDashboardScreenState extends State<MedicationDashboardScreen> {
   Future<void> _handleToggleTaken(Medication med) async {
     final willBeTaken = !med.isTaken;
 
-    if (willBeTaken && med.isHighRisk) {
-      final confirmed = await _showHighRiskSafetyDialog(med);
-      if (confirmed != true) return;
+    if (willBeTaken) {
+      if (med.isHighRisk) {
+        // High-risk critical overdose verification
+        final confirmed = await _showHighRiskSafetyDialog(med);
+        if (confirmed != true) return;
+      } else {
+        // Double-dose confirmation dialog for all medications to prevent accidental double intake
+        final confirmed = await _showDoubleDoseConfirmationDialog(med);
+        if (confirmed != true) return;
+      }
     }
 
     final updatedMed = med.copyWith(
@@ -140,6 +148,136 @@ class _MedicationDashboardScreenState extends State<MedicationDashboardScreen> {
           },
         ),
       ),
+    );
+  }
+
+  /// Senior-friendly Double-Dose Confirmation Dialog for standard medications
+  Future<bool?> _showDoubleDoseConfirmationDialog(Medication med) {
+    return showDialog<bool>(
+      context: context,
+      barrierDismissible: false,
+      builder: (BuildContext ctx) {
+        return AlertDialog(
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(16),
+            side: const BorderSide(color: Color(0xFF0F172A), width: 2.5),
+          ),
+          backgroundColor: Colors.white,
+          titlePadding: EdgeInsets.zero,
+          title: Container(
+            padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 14),
+            decoration: const BoxDecoration(
+              color: Color(0xFF0F172A),
+              borderRadius: BorderRadius.vertical(top: Radius.circular(13)),
+            ),
+            child: const Row(
+              children: [
+                Icon(Icons.check_circle_outline_rounded, color: Colors.white, size: 28),
+                SizedBox(width: 10),
+                Expanded(
+                  child: Text(
+                    'Confirm Dose Taken',
+                    style: TextStyle(
+                      color: Colors.white,
+                      fontSize: 18,
+                      fontWeight: FontWeight.w900,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                'Are you sure you want to mark:',
+                style: TextStyle(fontSize: 15, color: Colors.grey.shade700),
+              ),
+              const SizedBox(height: 6),
+              Text(
+                med.name,
+                style: const TextStyle(
+                  fontSize: 20,
+                  fontWeight: FontWeight.w900,
+                  color: Color(0xFF0F172A),
+                ),
+              ),
+              const SizedBox(height: 4),
+              Text(
+                'Dosage: ${med.dosage}',
+                style: const TextStyle(
+                  fontSize: 16,
+                  fontWeight: FontWeight.w700,
+                  color: Color(0xFF0284C7),
+                ),
+              ),
+              const SizedBox(height: 14),
+              Container(
+                padding: const EdgeInsets.all(10),
+                decoration: BoxDecoration(
+                  color: const Color(0xFFF1F5F9),
+                  borderRadius: BorderRadius.circular(8),
+                  border: Border.all(color: const Color(0xFFCBD5E1), width: 1.5),
+                ),
+                child: const Row(
+                  children: [
+                    Icon(Icons.info_outline_rounded, size: 20, color: Color(0xFF334155)),
+                    SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        'Prevents accidental double-dosing. Only confirm if you have swallowed this dose.',
+                        style: TextStyle(
+                          fontSize: 13,
+                          fontWeight: FontWeight.w700,
+                          color: Color(0xFF334155),
+                          height: 1.25,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+          actionsPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+          actions: [
+            OutlinedButton(
+              onPressed: () => Navigator.of(ctx).pop(false),
+              style: OutlinedButton.styleFrom(
+                side: const BorderSide(color: Color(0xFF64748B), width: 2),
+                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+              ),
+              child: const Text(
+                'NOT YET',
+                style: TextStyle(
+                  fontSize: 15,
+                  fontWeight: FontWeight.bold,
+                  color: Color(0xFF334155),
+                ),
+              ),
+            ),
+            ElevatedButton(
+              onPressed: () => Navigator.of(ctx).pop(true),
+              style: ElevatedButton.styleFrom(
+                backgroundColor: const Color(0xFF15803D),
+                foregroundColor: Colors.white,
+                padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
+                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+              ),
+              child: const Text(
+                'YES, TAKEN',
+                style: TextStyle(
+                  fontSize: 15,
+                  fontWeight: FontWeight.w900,
+                ),
+              ),
+            ),
+          ],
+        );
+      },
     );
   }
 
@@ -614,6 +752,22 @@ class _MedicationDashboardScreenState extends State<MedicationDashboardScreen> {
           ],
         ),
         actions: [
+          IconButton(
+            onPressed: () async {
+              final messenger = ScaffoldMessenger.of(context);
+              await NotificationService.instance.showTestNotification();
+              if (!mounted) return;
+              messenger.showSnackBar(
+                const SnackBar(
+                  behavior: SnackBarBehavior.floating,
+                  content: Text('🔔 Test notification sent! Check your notification tray.'),
+                  duration: Duration(seconds: 2),
+                ),
+              );
+            },
+            icon: const Icon(Icons.notifications_active_outlined, color: Colors.white),
+            tooltip: 'Test Notification Sound',
+          ),
           Padding(
             padding: const EdgeInsets.only(right: 12.0),
             child: InkWell(
