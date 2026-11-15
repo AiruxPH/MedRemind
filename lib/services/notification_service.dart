@@ -58,24 +58,12 @@ class NotificationService {
     }
   }
 
-  /// Initializes timezone database and Android notification settings.
+  /// Initializes timezone database with device clock sync and Android notification settings.
   Future<void> initialize() async {
     if (_isInitialized) return;
 
-    // 1. Initialize timezone database for exact local scheduling
-    tz.initializeTimeZones();
-    try {
-      final info = await FlutterTimezone.getLocalTimezone();
-      final String timeZoneName = info.identifier;
-      tz.setLocalLocation(tz.getLocation(timeZoneName));
-    } catch (_) {
-      try {
-        final String currentTimeZone = DateTime.now().timeZoneName;
-        tz.setLocalLocation(tz.getLocation(currentTimeZone));
-      } catch (_) {
-        tz.setLocalLocation(tz.local);
-      }
-    }
+    // 1. Fully synchronize timezone database with the device's clock and local UTC offset
+    await syncDeviceTimezone();
 
     if (!isPlatformAvailable) {
       _isInitialized = true;
@@ -109,6 +97,59 @@ class NotificationService {
     }
 
     _isInitialized = true;
+  }
+
+  /// Fully synchronizes timezone database with the device's clock and local UTC offset.
+  /// This ensures that exact scheduled alarms fire at the exact minute according to the device's clock.
+  Future<void> syncDeviceTimezone() async {
+    tz.initializeTimeZones();
+
+    final DateTime deviceNow = DateTime.now();
+    final Duration deviceOffset = deviceNow.timeZoneOffset;
+    bool matched = false;
+
+    // 1. Try native platform timezone identifier from FlutterTimezone (when running on device)
+    if (isPlatformAvailable) {
+      try {
+        final info = await FlutterTimezone.getLocalTimezone().timeout(const Duration(seconds: 2));
+        final String timeZoneId = info.identifier;
+        if (tz.timeZoneDatabase.locations.containsKey(timeZoneId)) {
+          final loc = tz.getLocation(timeZoneId);
+          // Ensure the location's offset matches the actual device offset
+          if (loc.currentTimeZone.offset == deviceOffset) {
+            tz.setLocalLocation(loc);
+            matched = true;
+            debugPrint('Device timezone synced via FlutterTimezone: $timeZoneId (offset: $deviceOffset)');
+          }
+        }
+      } catch (e) {
+        debugPrint('Native timezone resolution notice: $e');
+      }
+    }
+
+    // 2. If not matched or offset differed, find a location in the database matching the device's exact offset
+    if (!matched) {
+      for (final loc in tz.timeZoneDatabase.locations.values) {
+        if (loc.currentTimeZone.offset == deviceOffset) {
+          tz.setLocalLocation(loc);
+          matched = true;
+          debugPrint('Device timezone synced with database location: ${loc.name} (offset: $deviceOffset)');
+          break;
+        }
+      }
+    }
+
+    // 3. Resilient Fallback: construct and register a custom Location with the device's exact offset
+    if (!matched) {
+      final customZone = tz.TimeZone(deviceOffset, isDst: false, abbreviation: 'DEVICE');
+      final customLocation = tz.Location('Device/Local', [tz.minTime], [0], [customZone]);
+      tz.timeZoneDatabase.add(customLocation);
+      tz.setLocalLocation(customLocation);
+      debugPrint('Device timezone synced with custom Location (offset: $deviceOffset)');
+    }
+
+    final tzNow = tz.TZDateTime.now(tz.local);
+    debugPrint('Synchronized clock check -> Device: $deviceNow | TimeZone: $tzNow');
   }
 
   /// Explicitly requests 'exact alarm' and 'notification' permissions on Android 13+ (API 33+).
@@ -145,20 +186,36 @@ class NotificationService {
 
   /// Schedules an exact daily alarm based on the medication's scheduled time string.
   /// 
-  /// Repeats daily at the exact time (`DateTimeComponents.time`) and uses
-  /// `AndroidScheduleMode.exactAllowWhileIdle` so alarms ring even in battery saving / doze modes.
+  /// Supports both exact clock times (e.g. "08:00 AM") and interval schedules (e.g. "Every 8 Hours").
+  /// Repeats at the exact time and uses `AndroidScheduleMode.exactAllowWhileIdle`
+  /// with automatic fallback to `inexactAllowWhileIdle`.
   Future<void> scheduleMedicationAlarm(Medication med) async {
-    // Ensure service is initialized
+    // Ensure service is initialized and synchronized with device clock
     await initialize();
+    await syncDeviceTimezone();
 
     if (!isPlatformAvailable) {
       debugPrint('Local notifications platform not registered in current runtime.');
       return;
     }
 
-    // Parse medication time (e.g., "08:00 AM", "2:30 PM", "14:30")
-    final timeOfDay = _parseTimeString(med.scheduledTime);
-    final scheduledDate = _nextInstanceOfTime(timeOfDay.hour, timeOfDay.minute);
+    final String cleanSchedule = med.scheduledTime.trim().toLowerCase();
+    final bool isInterval = cleanSchedule.contains('every') && cleanSchedule.contains('hour');
+
+    tz.TZDateTime scheduledDate;
+    if (isInterval) {
+      // Extract interval hours (e.g. "Every 2 Hours" -> 2)
+      final match = RegExp(r'(\d+)').firstMatch(cleanSchedule);
+      final int intervalHours = match != null ? int.parse(match.group(1)!) : 8;
+      final now = tz.TZDateTime.now(tz.local);
+      scheduledDate = now.add(Duration(hours: intervalHours));
+      debugPrint('Interval alarm scheduled: next dose for ${med.name} in $intervalHours hours at $scheduledDate');
+    } else {
+      // Parse clock time (e.g., "08:00 AM", "2:30 PM", "14:30")
+      final timeOfDay = _parseTimeString(med.scheduledTime);
+      scheduledDate = _nextInstanceOfTime(timeOfDay.hour, timeOfDay.minute);
+      debugPrint('Clock alarm scheduled: next dose for ${med.name} at $scheduledDate');
+    }
 
     // Generate unique stable notification ID from medication id
     final int notificationId = med.id.hashCode.abs() % 2147483647;
@@ -238,15 +295,29 @@ class NotificationService {
         scheduledDate: scheduledDate,
         notificationDetails: notificationDetails,
         androidScheduleMode: AndroidScheduleMode.exactAllowWhileIdle,
-        matchDateTimeComponents: DateTimeComponents.time, // Schedules daily recurring alarm
+        matchDateTimeComponents: isInterval ? null : DateTimeComponents.time,
         payload: med.id,
       );
 
       debugPrint(
-        'Successfully scheduled exact daily alarm for ${med.name} at ${timeOfDay.hour}:${timeOfDay.minute} (Next: $scheduledDate)',
+        'Successfully scheduled alarm for ${med.name} at $scheduledDate (ID: $notificationId)',
       );
     } catch (e) {
-      debugPrint('Error scheduling exact alarm for ${med.name}: $e');
+      debugPrint('Exact alarm scheduling failed ($e), falling back to inexactAllowWhileIdle');
+      try {
+        await _notificationsPlugin.zonedSchedule(
+          id: notificationId,
+          title: notificationTitle,
+          body: notificationBody,
+          scheduledDate: scheduledDate,
+          notificationDetails: notificationDetails,
+          androidScheduleMode: AndroidScheduleMode.inexactAllowWhileIdle,
+          matchDateTimeComponents: isInterval ? null : DateTimeComponents.time,
+          payload: med.id,
+        );
+      } catch (err) {
+        debugPrint('Fallback scheduling failed: $err');
+      }
     }
   }
 
@@ -384,6 +455,69 @@ class NotificationService {
     );
   }
 
+  /// Schedules a test alarm to fire in [seconds] seconds from now.
+  /// Allows the user to verify timezone synchronization and lock-screen alerts immediately.
+  Future<void> scheduleTestAlarm({int seconds = 10}) async {
+    await initialize();
+    await syncDeviceTimezone();
+    if (!isPlatformAvailable) return;
+
+    final scheduledDate = tz.TZDateTime.now(tz.local).add(Duration(seconds: seconds));
+    const int testNotificationId = 888888;
+
+    String mode = 'sound';
+    try {
+      mode = await DatabaseHelper.instance.getNotificationMode();
+    } catch (_) {}
+
+    final bool isDiscreet = mode == 'vibrate_only';
+    final targetChannel = isDiscreet ? _discreetChannel : _alarmChannel;
+
+    final AndroidNotificationDetails androidDetails = AndroidNotificationDetails(
+      targetChannel.id,
+      targetChannel.name,
+      channelDescription: targetChannel.description,
+      importance: Importance.max,
+      priority: Priority.high,
+      playSound: !isDiscreet,
+      enableVibration: true,
+      vibrationPattern: isDiscreet ? _discreetChannel.vibrationPattern : null,
+      fullScreenIntent: true,
+      visibility: NotificationVisibility.public,
+      actions: <AndroidNotificationAction>[
+        const AndroidNotificationAction('action_taken', 'TAKEN', showsUserInterface: false, cancelNotification: true),
+        const AndroidNotificationAction('action_snooze', 'SNOOZE (10m)', showsUserInterface: false, cancelNotification: true),
+        const AndroidNotificationAction('action_skip', 'SKIP', showsUserInterface: false, cancelNotification: true),
+      ],
+      category: AndroidNotificationCategory.alarm,
+      audioAttributesUsage: AudioAttributesUsage.alarm,
+    );
+
+    try {
+      await _notificationsPlugin.zonedSchedule(
+        id: testNotificationId,
+        title: '⏰ MedRemind Test Alarm ($seconds Seconds)',
+        body: 'Device time sync verified! Alarms and lock-screen notifications are working properly.',
+        scheduledDate: scheduledDate,
+        notificationDetails: NotificationDetails(android: androidDetails),
+        androidScheduleMode: AndroidScheduleMode.exactAllowWhileIdle,
+      );
+      debugPrint('Test alarm successfully scheduled for $scheduledDate');
+    } catch (e) {
+      debugPrint('Error scheduling test alarm ($e), falling back to inexact: $e');
+      try {
+        await _notificationsPlugin.zonedSchedule(
+          id: testNotificationId,
+          title: '⏰ MedRemind Test Alarm ($seconds Seconds)',
+          body: 'Device time sync verified! Alarms and lock-screen notifications are working properly.',
+          scheduledDate: scheduledDate,
+          notificationDetails: NotificationDetails(android: androidDetails),
+          androidScheduleMode: AndroidScheduleMode.inexactAllowWhileIdle,
+        );
+      } catch (_) {}
+    }
+  }
+
   /// Cancels an existing medication alarm by its ID.
   Future<void> cancelMedicationAlarm(String medicationId) async {
     if (!isPlatformAvailable) return;
@@ -415,6 +549,7 @@ class NotificationService {
       now.day,
       hour,
       minute,
+      0, // zero seconds
     );
 
     // If time has already passed today, schedule for tomorrow

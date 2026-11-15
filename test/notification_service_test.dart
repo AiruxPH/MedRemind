@@ -3,6 +3,7 @@ import 'package:medremind/database/database_helper.dart';
 import 'package:medremind/models/medication.dart';
 import 'package:medremind/services/notification_service.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
+import 'package:timezone/timezone.dart' as tz;
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -71,6 +72,34 @@ void main() {
       final fetched = await DatabaseHelper.instance.getMedicationById('db_alarm_integration');
       expect(fetched, isNotNull);
       expect(fetched!.isSynced, isFalse);
+    });
+
+    test('syncDeviceTimezone synchronizes timezone with device offset', () async {
+      final service = NotificationService.instance;
+      await service.syncDeviceTimezone();
+
+      // Ensure tz.local matches device offset
+      final deviceOffset = DateTime.now().timeZoneOffset;
+      expect(tz.local.currentTimeZone.offset, equals(deviceOffset));
+    });
+
+    test('scheduleMedicationAlarm handles interval schedule format correctly', () async {
+      final service = NotificationService.instance;
+      final intervalMed = Medication(
+        id: 'alarm_interval_test',
+        name: 'Antibiotics',
+        dosage: '1 Capsule',
+        scheduledTime: 'Every 8 Hours',
+        instructions: 'Take with food every 8 hours',
+        updatedAt: DateTime.now().millisecondsSinceEpoch,
+      );
+
+      await expectLater(service.scheduleMedicationAlarm(intervalMed), completes);
+    });
+
+    test('scheduleTestAlarm executes without throwing', () async {
+      final service = NotificationService.instance;
+      await expectLater(service.scheduleTestAlarm(seconds: 5), completes);
     });
   });
 }

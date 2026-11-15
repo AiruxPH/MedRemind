@@ -304,9 +304,19 @@ class DatabaseHelper {
     return null;
   }
 
+  /// Purges built-in mock/demo medications from SQLite so user tests their own schedules.
+  Future<void> cleanMockMedications() async {
+    final db = await database;
+    await db.delete(
+      tableMedications,
+      where: "$columnId IN ('med_001', 'med_002', 'med_003', 'med_004', 'med_005', 'med_006')",
+    );
+  }
+
   /// Seeds initial medication data if the table is currently empty.
-  /// Convenient for initial first launch or testing.
+  /// Convenient for testing.
   Future<void> seedIfEmpty(List<Medication> initialList) async {
+    if (initialList.isEmpty) return;
     final existing = await getAllMedications();
     if (existing.isEmpty) {
       for (final med in initialList) {

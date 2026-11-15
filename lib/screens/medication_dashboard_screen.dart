@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import '../data/mock_medications.dart';
 import '../database/database_helper.dart';
 import '../models/adherence_log.dart';
 import '../models/medication.dart';
@@ -36,13 +35,13 @@ class _MedicationDashboardScreenState extends State<MedicationDashboardScreen> {
   }
 
   /// Fetches medication checklist directly from the local SQLite database.
-  /// Seeds initial data from mockMedications on the very first launch if database is empty.
+  /// Automatically cleans any built-in mock medications so the user tests their own schedules.
   Future<void> _loadMedications() async {
     setState(() => _isLoading = true);
 
     try {
-      // Seed initial sample medications on first launch if database is empty
-      await _dbHelper.seedIfEmpty(mockMedications);
+      // Clean built-in mock medications so user starts completely clean
+      await _dbHelper.cleanMockMedications();
 
       // Fetch fresh records from SQLite table
       final list = await _dbHelper.getAllMedications();

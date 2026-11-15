@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../services/notification_service.dart';
 import '../services/theme_controller.dart';
 
 /// Modal dialog providing app settings: Dark/Light Mode and Font Size Adjustment
@@ -113,6 +114,79 @@ class SettingsModal extends StatelessWidget {
                   _buildFontButton('Large', 1.15, fontScale, isDark),
                   const SizedBox(width: 8),
                   _buildFontButton('X-Large', 1.30, fontScale, isDark),
+                ],
+              ),
+
+              const SizedBox(height: 20),
+
+              // 3. Timezone & Alarm Verification
+              Text(
+                'DEVICE ALARM & TIMEZONE TEST',
+                style: TextStyle(
+                  fontSize: 12,
+                  fontWeight: FontWeight.w900,
+                  letterSpacing: 1.0,
+                  color: isDark ? const Color(0xFF38BDF8) : const Color(0xFF64748B),
+                ),
+              ),
+              const SizedBox(height: 8),
+              Row(
+                children: [
+                  Expanded(
+                    child: OutlinedButton.icon(
+                      onPressed: () async {
+                        await NotificationService.instance.scheduleTestAlarm(seconds: 10);
+                        if (context.mounted) {
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            const SnackBar(
+                              backgroundColor: Color(0xFF0F172A),
+                              content: Text(
+                                '⏰ Test alarm scheduled for 10 seconds! Lock your phone to test.',
+                                style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold),
+                              ),
+                              duration: Duration(seconds: 4),
+                            ),
+                          );
+                        }
+                      },
+                      style: OutlinedButton.styleFrom(
+                        foregroundColor: isDark ? Colors.white : const Color(0xFF0F172A),
+                        side: BorderSide(
+                          color: isDark ? const Color(0xFF38BDF8) : const Color(0xFF0F172A),
+                          width: 1.5,
+                        ),
+                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                        padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 8),
+                      ),
+                      icon: const Icon(Icons.timer_outlined, size: 16),
+                      label: const Text(
+                        'Test Alarm (10s)',
+                        style: TextStyle(fontSize: 12, fontWeight: FontWeight.w800),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: OutlinedButton.icon(
+                      onPressed: () async {
+                        await NotificationService.instance.showTestNotification();
+                      },
+                      style: OutlinedButton.styleFrom(
+                        foregroundColor: isDark ? Colors.white : const Color(0xFF0F172A),
+                        side: BorderSide(
+                          color: isDark ? Colors.white38 : const Color(0xFF94A3B8),
+                          width: 1.5,
+                        ),
+                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                        padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 8),
+                      ),
+                      icon: const Icon(Icons.notifications_active_outlined, size: 16),
+                      label: const Text(
+                        'Test Sound Now',
+                        style: TextStyle(fontSize: 12, fontWeight: FontWeight.w800),
+                      ),
+                    ),
+                  ),
                 ],
               ),
             ],

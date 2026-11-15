@@ -144,6 +144,32 @@ void main() {
       tester.view.devicePixelRatio = 1.0;
       addTearDown(() => tester.view.resetPhysicalSize());
 
+      // Seed explicit test medications to verify rendering
+      await tester.runAsync(() async {
+        await DatabaseHelper.instance.insertMedication(
+          Medication(
+            id: 'test_painkiller',
+            name: 'Painkillers (Acetaminophen)',
+            dosage: '1 Capsule',
+            scheduledTime: '12:00 PM',
+            instructions: 'Take as needed',
+            isTaken: false,
+            updatedAt: DateTime.now().millisecondsSinceEpoch,
+          ),
+        );
+        await DatabaseHelper.instance.insertMedication(
+          Medication(
+            id: 'test_cetirizine',
+            name: 'Cetirizine 10mg',
+            dosage: '1 Tablet',
+            scheduledTime: '02:00 PM',
+            instructions: 'Take daily',
+            isTaken: true,
+            updatedAt: DateTime.now().millisecondsSinceEpoch,
+          ),
+        );
+      });
+
       await tester.pumpWidget(const MedRemindApp(showOnboarding: false));
 
       // Wait for SQLite database initialization
