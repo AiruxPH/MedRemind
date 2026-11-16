@@ -23,6 +23,10 @@ class Medication {
   /// Optional custom high-risk warning message if applicable.
   final String? customWarning;
 
+  /// Emergency safety and overdose warning information (e.g., maximum daily limits,
+  /// clinical emergency protocols, and toxicity warnings).
+  final String? emergencySafetyInfo;
+
   const Medication({
     required this.id,
     required this.name,
@@ -34,9 +38,11 @@ class Medication {
     required this.updatedAt,
     this.isSynced = false,
     this.customWarning,
+    this.emergencySafetyInfo,
   });
 
   /// Known high-risk drug keywords (case-insensitive) that require prominent overdose warnings.
+  /// Derived from WHO Model List of Essential Medicines & ISMP High-Alert Medication Guidelines.
   static const List<String> highRiskKeywords = [
     'painkiller',
     'painkillers',
@@ -48,33 +54,58 @@ class Medication {
     'codeine',
     'fentanyl',
     'methadone',
+    'warfarin',
+    'coumadin',
+    'digoxin',
+    'insulin',
+    'lithium',
+    'aspirin 325',
+    'paracetamol 1000',
+    'acetaminophen 1000',
   ];
 
   /// Checks if the medication matches known high-risk drug criteria.
   bool get isHighRisk {
+    if (emergencySafetyInfo != null && emergencySafetyInfo!.trim().isNotEmpty) {
+      return true;
+    }
+    if (customWarning != null && customWarning!.trim().isNotEmpty) {
+      return true;
+    }
     final lowerName = name.toLowerCase();
     return highRiskKeywords.any((keyword) => lowerName.contains(keyword));
   }
 
   /// Returns a specific clinical safety warning message for high-risk medications.
   String get overdoseWarning {
-    if (customWarning != null && customWarning!.isNotEmpty) {
+    if (emergencySafetyInfo != null && emergencySafetyInfo!.trim().isNotEmpty) {
+      return emergencySafetyInfo!;
+    }
+    if (customWarning != null && customWarning!.trim().isNotEmpty) {
       return customWarning!;
     }
 
     final lowerName = name.toLowerCase();
     if (lowerName.contains('cetirizine')) {
-      return 'DO NOT EXCEED 1 TABLET IN 24 HOURS. Overdose causes extreme drowsiness, tachycardia, and urinary retention.';
+      return 'DO NOT EXCEED 1 TABLET (10mg) IN 24 HOURS. Overdose causes extreme drowsiness, tachycardia, urinary retention, and central nervous system depression.';
     } else if (lowerName.contains('painkiller') ||
         lowerName.contains('oxycodone') ||
         lowerName.contains('hydrocodone') ||
         lowerName.contains('codeine') ||
         lowerName.contains('tramadol') ||
-        lowerName.contains('morphine')) {
-      return 'STRICT OVERDOSE WARNING: High risk of severe respiratory depression, addiction, and fatal overdose. Strictly adhere to schedule. Do not take extra doses.';
+        lowerName.contains('morphine') ||
+        lowerName.contains('fentanyl') ||
+        lowerName.contains('methadone')) {
+      return 'STRICT OVERDOSE WARNING: High risk of severe respiratory depression, coma, addiction, and fatal overdose. Strictly adhere to schedule. Never take extra doses.';
+    } else if (lowerName.contains('warfarin') || lowerName.contains('coumadin')) {
+      return 'HIGH OVERDOSE BLEEDING RISK: Narrow therapeutic index. Overdose causes fatal internal hemorrhage. Strictly follow prescribed dosage and INR monitoring.';
+    } else if (lowerName.contains('digoxin')) {
+      return 'CRITICAL TOXICITY RISK: Narrow therapeutic window. Overdose causes lethal cardiac arrhythmias, nausea, vomiting, and visual halos.';
+    } else if (lowerName.contains('insulin')) {
+      return 'CRITICAL HYPOGLYCEMIA RISK: Overdose causes life-threatening hypoglycemia, loss of consciousness, and seizures. Measure blood glucose before administering.';
     }
 
-    return 'OVERDOSE RISK: Strictly adhere to prescribed dosage. Consult doctor immediately if double-dosed.';
+    return 'OVERDOSE RISK: Strictly adhere to prescribed dosage. Consult doctor immediately or call Poison Control if double-dosed.';
   }
 
   /// Creates a copy of this Medication with modified fields.
@@ -90,6 +121,7 @@ class Medication {
     int? updatedAt,
     bool? isSynced,
     String? customWarning,
+    String? emergencySafetyInfo,
   }) {
     return Medication(
       id: id ?? this.id,
@@ -102,11 +134,13 @@ class Medication {
       updatedAt: updatedAt ?? DateTime.now().millisecondsSinceEpoch,
       isSynced: isSynced ?? this.isSynced,
       customWarning: customWarning ?? this.customWarning,
+      emergencySafetyInfo: emergencySafetyInfo ?? this.emergencySafetyInfo,
     );
   }
 
   /// Converts this Medication instance into a Map suitable for SQLite, Hive, or JSON.
   Map<String, dynamic> toMap() {
+    final warning = emergencySafetyInfo ?? customWarning;
     return {
       'id': id,
       'name': name,
@@ -117,12 +151,15 @@ class Medication {
       'isTaken': isTaken ? 1 : 0, // SQLite compatibility
       'updatedAt': updatedAt,
       'isSynced': isSynced ? 1 : 0, // SQLite compatibility
-      'customWarning': customWarning,
+      'customWarning': warning,
+      'emergencySafetyInfo': warning,
     };
   }
 
   /// Creates a Medication instance from a Map (e.g. from SQLite or REST API response).
   factory Medication.fromMap(Map<String, dynamic> map) {
+    final safetyInfo = (map['emergencySafetyInfo'] as String?) ??
+        (map['customWarning'] as String?);
     return Medication(
       id: map['id'] as String,
       name: map['name'] as String,
@@ -137,7 +174,8 @@ class Medication {
       isSynced: map['isSynced'] is int
           ? (map['isSynced'] as int) == 1
           : (map['isSynced'] as bool? ?? false),
-      customWarning: map['customWarning'] as String?,
+      customWarning: safetyInfo,
+      emergencySafetyInfo: safetyInfo,
     );
   }
 
@@ -150,7 +188,7 @@ class Medication {
 
   @override
   String toString() {
-    return 'Medication(id: $id, name: $name, dosage: $dosage, isTaken: $isTaken, updatedAt: $updatedAt, isSynced: $isSynced, isHighRisk: $isHighRisk)';
+    return 'Medication(id: $id, name: $name, dosage: $dosage, isTaken: $isTaken, updatedAt: $updatedAt, isSynced: $isSynced, isHighRisk: $isHighRisk, emergencySafetyInfo: $emergencySafetyInfo)';
   }
 
   @override
@@ -166,7 +204,8 @@ class Medication {
         other.isTaken == isTaken &&
         other.updatedAt == updatedAt &&
         other.isSynced == isSynced &&
-        other.customWarning == customWarning;
+        (other.emergencySafetyInfo == emergencySafetyInfo ||
+            other.customWarning == customWarning);
   }
 
   @override
@@ -181,7 +220,7 @@ class Medication {
       isTaken,
       updatedAt,
       isSynced,
-      customWarning,
+      emergencySafetyInfo ?? customWarning,
     );
   }
 }

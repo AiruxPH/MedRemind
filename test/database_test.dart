@@ -51,6 +51,30 @@ void main() {
       expect(fetched.isHighRisk, isTrue);
     });
 
+    test('insertMedication correctly persists emergencySafetyInfo in SQLite', () async {
+      final dbHelper = DatabaseHelper.instance;
+
+      const safetyWarning = 'DO NOT EXCEED 1 TABLET IN 24 HOURS. Overdose causes extreme drowsiness.';
+      final med = Medication(
+        id: 'test_safety_info_1',
+        name: 'Cetirizine 10mg',
+        dosage: '1 Tablet',
+        scheduledTime: '08:00 AM',
+        instructions: 'Take with water',
+        isTaken: false,
+        updatedAt: DateTime.now().millisecondsSinceEpoch,
+        emergencySafetyInfo: safetyWarning,
+      );
+
+      await dbHelper.insertMedication(med);
+
+      final fetched = await dbHelper.getMedicationById('test_safety_info_1');
+      expect(fetched, isNotNull);
+      expect(fetched!.emergencySafetyInfo, safetyWarning);
+      expect(fetched.overdoseWarning, safetyWarning);
+      expect(fetched.isHighRisk, isTrue);
+    });
+
     test('updateMedication automatically updates updatedAt to Unix timestamp and sets isSynced to false', () async {
       final dbHelper = DatabaseHelper.instance;
 

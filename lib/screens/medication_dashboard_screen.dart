@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../data/maintenance_medications.dart';
 import '../database/database_helper.dart';
 import '../models/adherence_log.dart';
 import '../models/medication.dart';
@@ -556,6 +557,7 @@ class _MedicationDashboardScreenState extends State<MedicationDashboardScreen> {
     final nameController = TextEditingController();
     final dosageController = TextEditingController();
     final instructionController = TextEditingController();
+    final emergencySafetyInfoController = TextEditingController();
 
     // Schedule Type: 'interval' (e.g. Every 2 hours, Every 8 hours) vs 'time' (Alarm Clock Time)
     String scheduleType = 'time'; // 'interval' or 'time'
@@ -578,6 +580,20 @@ class _MedicationDashboardScreenState extends State<MedicationDashboardScreen> {
             final finalScheduleString = scheduleType == 'interval'
                 ? 'Every $selectedIntervalHours Hours'
                 : formatClockTime(selectedSpecificTime);
+
+            final isHighRiskDetected = emergencySafetyInfoController.text.trim().isNotEmpty ||
+                detectEmergencySafetyWarning(nameController.text.trim()) != null;
+
+            void onDrugNameChanged(String val) {
+              final autoWarning = detectEmergencySafetyWarning(val);
+              if (autoWarning != null && autoWarning.isNotEmpty) {
+                setModalState(() {
+                  emergencySafetyInfoController.text = autoWarning;
+                });
+              } else {
+                setModalState(() {});
+              }
+            }
 
             return Dialog(
               backgroundColor: Colors.white,
@@ -620,22 +636,117 @@ class _MedicationDashboardScreenState extends State<MedicationDashboardScreen> {
                         ),
                         const SizedBox(height: 4),
                         const Text(
-                          'Saved securely on your device. High-risk drugs automatically receive overdose warnings.',
+                          'Select a common maintenance medicine below or type your own. High-risk drugs automatically receive overdose warnings.',
                           style: TextStyle(
                             fontSize: 13.5,
                             color: Color(0xFF64748B),
                             fontWeight: FontWeight.w600,
                           ),
                         ),
-                        const SizedBox(height: 18),
+                        const SizedBox(height: 14),
+
+                        // Common Maintenance Medicines Quick-Select Section (WHO & Clinical Standards)
+                        Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            const Row(
+                              children: [
+                                Icon(Icons.local_hospital_rounded, size: 16, color: Color(0xFF0284C7)),
+                                SizedBox(width: 6),
+                                Expanded(
+                                  child: Text(
+                                    'Common Maintenance Medicines (Tap to autofill):',
+                                    style: TextStyle(
+                                      fontSize: 12.5,
+                                      fontWeight: FontWeight.w800,
+                                      color: Color(0xFF0F172A),
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                            const SizedBox(height: 8),
+                            SingleChildScrollView(
+                              scrollDirection: Axis.horizontal,
+                              child: Row(
+                                children: commonMaintenanceMedications.map((preset) {
+                                  return Padding(
+                                    padding: const EdgeInsets.only(right: 6.0),
+                                    child: ActionChip(
+                                      avatar: Icon(
+                                        preset.isHighRisk
+                                            ? Icons.warning_amber_rounded
+                                            : Icons.medication_rounded,
+                                        size: 16,
+                                        color: preset.isHighRisk
+                                            ? const Color(0xFFDC2626)
+                                            : const Color(0xFF0284C7),
+                                      ),
+                                      label: Text(preset.name),
+                                      backgroundColor: preset.isHighRisk
+                                          ? const Color(0xFFFEE2E2)
+                                          : const Color(0xFFF1F5F9),
+                                      side: BorderSide(
+                                        color: preset.isHighRisk
+                                            ? const Color(0xFFDC2626)
+                                            : const Color(0xFFCBD5E1),
+                                        width: 1.2,
+                                      ),
+                                      labelStyle: TextStyle(
+                                        fontSize: 12,
+                                        fontWeight: FontWeight.w700,
+                                        color: preset.isHighRisk
+                                            ? const Color(0xFF991B1B)
+                                            : const Color(0xFF0F172A),
+                                      ),
+                                      onPressed: () {
+                                        setModalState(() {
+                                          nameController.text = preset.name;
+                                          dosageController.text = preset.defaultDosage;
+                                          instructionController.text = preset.defaultInstructions;
+                                          if (preset.emergencySafetyInfo != null) {
+                                            emergencySafetyInfoController.text =
+                                                preset.emergencySafetyInfo!;
+                                          } else {
+                                            emergencySafetyInfoController.clear();
+                                          }
+
+                                          if (preset.defaultSchedule.startsWith('Every')) {
+                                            scheduleType = 'interval';
+                                            final match = RegExp(r'(\d+)')
+                                                .firstMatch(preset.defaultSchedule);
+                                            if (match != null) {
+                                              selectedIntervalHours =
+                                                  int.parse(match.group(1)!);
+                                            }
+                                          } else {
+                                            scheduleType = 'time';
+                                          }
+                                        });
+                                      },
+                                    ),
+                                  );
+                                }).toList(),
+                              ),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 14),
 
                         TextField(
                           controller: nameController,
+                          onChanged: onDrugNameChanged,
                           style: const TextStyle(fontSize: 17, fontWeight: FontWeight.bold),
-                          decoration: const InputDecoration(
-                            labelText: 'Medication Name (e.g. Painkillers, Cetirizine)',
-                            labelStyle: TextStyle(fontWeight: FontWeight.w700),
-                            border: OutlineInputBorder(borderSide: BorderSide(width: 2)),
+                          decoration: InputDecoration(
+                            labelText: 'Medication Name (e.g. Painkillers, Cetirizine, Amlodipine)',
+                            labelStyle: const TextStyle(fontWeight: FontWeight.w700),
+                            border: const OutlineInputBorder(borderSide: BorderSide(width: 2)),
+                            focusedBorder: OutlineInputBorder(
+                              borderSide: BorderSide(
+                                color: isHighRiskDetected ? const Color(0xFFDC2626) : const Color(0xFF0F172A),
+                                width: 2.2,
+                              ),
+                            ),
                           ),
                         ),
                         const SizedBox(height: 14),
@@ -826,6 +937,69 @@ class _MedicationDashboardScreenState extends State<MedicationDashboardScreen> {
                             border: OutlineInputBorder(borderSide: BorderSide(width: 2)),
                           ),
                         ),
+                        const SizedBox(height: 14),
+
+                        // EMERGENCY SAFETY & OVERDOSE WARNING SECTION
+                        if (isHighRiskDetected) ...[
+                          Container(
+                            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+                            decoration: BoxDecoration(
+                              color: const Color(0xFFFEE2E2),
+                              borderRadius: BorderRadius.circular(8),
+                              border: Border.all(color: const Color(0xFFDC2626), width: 1.5),
+                            ),
+                            child: const Row(
+                              children: [
+                                Icon(Icons.warning_amber_rounded, color: Color(0xFFDC2626), size: 20),
+                                SizedBox(width: 8),
+                                Expanded(
+                                  child: Text(
+                                    'HIGH-RISK DRUG: Emergency overdose safety warning automatically populated.',
+                                    style: TextStyle(
+                                      fontSize: 12,
+                                      fontWeight: FontWeight.w800,
+                                      color: Color(0xFF991B1B),
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                          const SizedBox(height: 8),
+                        ],
+
+                        TextField(
+                          controller: emergencySafetyInfoController,
+                          maxLines: 2,
+                          style: TextStyle(
+                            fontSize: 14,
+                            fontWeight: FontWeight.w700,
+                            color: isHighRiskDetected ? const Color(0xFF991B1B) : const Color(0xFF0F172A),
+                          ),
+                          decoration: InputDecoration(
+                            labelText: isHighRiskDetected
+                                ? '⚠️ Emergency Safety Info / Overdose Warning'
+                                : 'Emergency Safety Info (Optional)',
+                            labelStyle: TextStyle(
+                              fontWeight: FontWeight.w800,
+                              color: isHighRiskDetected ? const Color(0xFFDC2626) : const Color(0xFF334155),
+                            ),
+                            filled: isHighRiskDetected,
+                            fillColor: isHighRiskDetected ? const Color(0xFFFFF1F2) : Colors.white,
+                            border: OutlineInputBorder(
+                              borderSide: BorderSide(
+                                color: isHighRiskDetected ? const Color(0xFFDC2626) : const Color(0xFFCBD5E1),
+                                width: 2,
+                              ),
+                            ),
+                            enabledBorder: OutlineInputBorder(
+                              borderSide: BorderSide(
+                                color: isHighRiskDetected ? const Color(0xFFDC2626) : const Color(0xFFCBD5E1),
+                                width: 1.8,
+                              ),
+                            ),
+                          ),
+                        ),
                         const SizedBox(height: 20),
 
                         SizedBox(
@@ -834,6 +1008,8 @@ class _MedicationDashboardScreenState extends State<MedicationDashboardScreen> {
                             onPressed: () async {
                               final name = nameController.text.trim();
                               if (name.isEmpty) return;
+
+                              final safetyInfo = emergencySafetyInfoController.text.trim();
 
                               final newMed = Medication(
                                 id: 'med_${DateTime.now().millisecondsSinceEpoch}',
@@ -847,6 +1023,8 @@ class _MedicationDashboardScreenState extends State<MedicationDashboardScreen> {
                                 isTaken: false,
                                 updatedAt: DateTime.now().millisecondsSinceEpoch,
                                 isSynced: false,
+                                emergencySafetyInfo: safetyInfo.isNotEmpty ? safetyInfo : null,
+                                customWarning: safetyInfo.isNotEmpty ? safetyInfo : null,
                               );
 
                               await _dbHelper.insertMedication(newMed);

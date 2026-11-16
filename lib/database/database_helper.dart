@@ -42,6 +42,7 @@ class DatabaseHelper {
   static const String columnUpdatedAt = 'updatedAt';
   static const String columnIsSynced = 'isSynced';
   static const String columnCustomWarning = 'customWarning';
+  static const String columnEmergencySafetyInfo = 'emergencySafetyInfo';
 
   // Hydration Column definitions
   static const String columnHydrationDate = 'date';
@@ -125,7 +126,8 @@ class DatabaseHelper {
         $columnIsTaken INTEGER NOT NULL DEFAULT 0,
         $columnUpdatedAt INTEGER NOT NULL,
         $columnIsSynced INTEGER NOT NULL DEFAULT 0,
-        $columnCustomWarning TEXT
+        $columnCustomWarning TEXT,
+        $columnEmergencySafetyInfo TEXT
       )
     ''');
 
@@ -162,6 +164,9 @@ class DatabaseHelper {
   /// Ensures the hydration table exists even if migrated from an earlier SQLite version.
   Future<void> _ensureHydrationTable(Database db) async {
     if (_tablesEnsured) return;
+    try {
+      await db.execute('ALTER TABLE $tableMedications ADD COLUMN $columnEmergencySafetyInfo TEXT');
+    } catch (_) {}
     await db.execute('''
       CREATE TABLE IF NOT EXISTS $tableHydration (
         $columnHydrationDate TEXT PRIMARY KEY,

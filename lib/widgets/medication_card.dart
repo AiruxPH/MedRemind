@@ -30,11 +30,14 @@ class MedicationCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final isHighRisk = medication.isHighRisk;
+    final hasEmergencyWarning = medication.isHighRisk ||
+        (medication.emergencySafetyInfo != null &&
+            medication.emergencySafetyInfo!.trim().isNotEmpty);
+    final isHighRisk = hasEmergencyWarning;
     final isTaken = medication.isTaken;
 
-    // Responsive border color
-    final Color borderColor = isHighRisk
+    // Responsive border color: Alert Crimson Red for emergency safety warnings
+    final Color borderColor = hasEmergencyWarning
         ? const Color(0xFFDC2626) // Alert Crimson Red
         : (isTaken ? const Color(0xFF16A34A) : const Color(0xFFCBD5E1)); // Green when taken, clean Slate-300 default
 
@@ -46,15 +49,15 @@ class MedicationCard extends StatelessWidget {
         borderRadius: BorderRadius.circular(16),
         side: BorderSide(
           color: borderColor,
-          width: isHighRisk ? 2.5 : 1.8,
+          width: hasEmergencyWarning ? 2.5 : 1.8,
         ),
       ),
       clipBehavior: Clip.antiAlias,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          // PROMINENT RED OVERDOSE WARNING (For High-Risk Medications like Painkillers / Cetirizine)
-          if (isHighRisk) _buildProminentRedOverdoseBanner(context),
+          // PROMINENT RED OVERDOSE / EMERGENCY SAFETY WARNING BANNER
+          if (hasEmergencyWarning) _buildProminentRedOverdoseBanner(context),
 
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 14.0, vertical: 12.0),
@@ -316,6 +319,11 @@ class MedicationCard extends StatelessWidget {
 
   /// Prominent, high-contrast Red Overdose Alert Banner (Clean and compact)
   Widget _buildProminentRedOverdoseBanner(BuildContext context) {
+    final warningText = (medication.emergencySafetyInfo != null &&
+            medication.emergencySafetyInfo!.trim().isNotEmpty)
+        ? medication.emergencySafetyInfo!
+        : medication.overdoseWarning;
+
     return Container(
       width: double.infinity,
       color: const Color(0xFFDC2626), // Vivid Crimson Red
@@ -348,16 +356,16 @@ class MedicationCard extends StatelessWidget {
           Container(
             padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
             decoration: BoxDecoration(
-              color: Colors.black.withValues(alpha: 0.2),
+              color: Colors.black.withValues(alpha: 0.25),
               borderRadius: BorderRadius.circular(5),
             ),
             child: Text(
-              medication.overdoseWarning,
+              warningText,
               style: const TextStyle(
                 color: Colors.white,
                 fontSize: 12,
                 fontWeight: FontWeight.w700,
-                height: 1.2,
+                height: 1.25,
               ),
             ),
           ),

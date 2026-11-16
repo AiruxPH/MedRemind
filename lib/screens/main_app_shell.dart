@@ -1,9 +1,8 @@
 import 'package:flutter/material.dart';
-import 'emergency_info_screen.dart';
 import 'hydration_screen.dart';
 import 'medication_dashboard_screen.dart';
 
-/// Main Application Shell hosting the core three tabs of MedRemind.
+/// Main Application Shell hosting the core tabs of MedRemind.
 /// Provides a balanced, high-contrast, multi-generational navigation interface
 /// via a prominent BottomNavigationBar with large icons and clear text labels.
 class MainAppShell extends StatefulWidget {
@@ -24,13 +23,12 @@ class _MainAppShellState extends State<MainAppShell> {
   final List<Widget> _tabs = const [
     MedicationDashboardScreen(),
     HydrationScreen(),
-    EmergencyInfoScreen(),
   ];
 
   @override
   void initState() {
     super.initState();
-    _currentIndex = widget.initialTabIndex;
+    _currentIndex = widget.initialTabIndex.clamp(0, 1);
   }
 
   void _onTabTapped(int index) {
@@ -107,18 +105,6 @@ class _MainAppShellState extends State<MainAppShell> {
                 ),
                 label: 'Hydration',
                 tooltip: 'Daily Hydration Tracker',
-              ),
-              BottomNavigationBarItem(
-                icon: Padding(
-                  padding: EdgeInsets.only(bottom: 4.0),
-                  child: Icon(Icons.emergency_outlined),
-                ),
-                activeIcon: Padding(
-                  padding: EdgeInsets.only(bottom: 4.0),
-                  child: Icon(Icons.emergency_rounded),
-                ),
-                label: 'Emergency',
-                tooltip: 'Emergency Contacts & SOS',
               ),
             ],
           ),

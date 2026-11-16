@@ -130,15 +130,14 @@ void main() {
         }
       }
 
-      // Verify BottomNavigationBar with 3 tabs exists
+      // Verify BottomNavigationBar with core tabs exists
       expect(find.text('Medications'), findsOneWidget);
       expect(find.text('Hydration'), findsOneWidget);
-      expect(find.text('Emergency'), findsOneWidget);
     });
   });
 
   group('Main App Shell & Tab Navigation Tests', () {
-    testWidgets('Navigates seamlessly between Medications, Hydration, and Emergency tabs',
+    testWidgets('Navigates seamlessly between Medications and Hydration tabs, tests emergency safety info and presets',
         (WidgetTester tester) async {
       tester.view.physicalSize = const Size(1200, 2400);
       tester.view.devicePixelRatio = 1.0;
@@ -155,6 +154,8 @@ void main() {
             instructions: 'Take as needed',
             isTaken: false,
             updatedAt: DateTime.now().millisecondsSinceEpoch,
+            emergencySafetyInfo:
+                'STRICT OVERDOSE WARNING: High risk of severe respiratory depression, addiction, and fatal overdose.',
           ),
         );
         await DatabaseHelper.instance.insertMedication(
@@ -166,6 +167,8 @@ void main() {
             instructions: 'Take daily',
             isTaken: true,
             updatedAt: DateTime.now().millisecondsSinceEpoch,
+            emergencySafetyInfo:
+                'DO NOT EXCEED 1 TABLET IN 24 HOURS. Overdose causes extreme drowsiness, tachycardia, and urinary retention.',
           ),
         );
       });
@@ -190,6 +193,9 @@ void main() {
       expect(find.text('TAKEN'), findsWidgets);
       expect(find.text('MARK TAKEN'), findsWidgets);
 
+      // Verify Medical ID card tab has been cancelled
+      expect(find.text('Medical ID Card'), findsNothing);
+
       // Switch to Tab 2: Hydration
       await tester.tap(find.text('Hydration'));
       await tester.pumpAndSettle();
@@ -204,84 +210,43 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('1'), findsOneWidget);
 
-      // Switch to Tab 3: Emergency
-      await tester.tap(find.text('Emergency'));
+      // Switch back to Tab 1: Medications
+      await tester.tap(find.text('Medications'));
       await tester.pumpAndSettle();
 
-      expect(find.text('Medical ID Card'), findsOneWidget);
-      expect(find.text('Offline First-Responder Profile'), findsOneWidget);
-
-      // Verify empty state when no profile is created yet
-      expect(find.text('No Emergency Profile Found'), findsOneWidget);
-      expect(find.text('CREATE MEDICAL ID'), findsOneWidget);
-
-      // Tap CREATE MEDICAL ID to open input form
-      await tester.tap(find.text('CREATE MEDICAL ID'));
+      // Open Add Medication Dialog
+      expect(find.byType(FloatingActionButton), findsOneWidget);
+      await tester.tap(find.byType(FloatingActionButton));
       await tester.pumpAndSettle();
 
-      expect(find.text('Create Medical ID'), findsOneWidget);
-      expect(find.text('SAVE MEDICAL ID'), findsOneWidget);
+      expect(find.text('Add Medication'), findsOneWidget);
+      expect(find.text('Common Maintenance Medicines (Tap to autofill):'), findsOneWidget);
 
-      // Fill in EmergencyProfile form
-      await tester.enterText(find.byType(TextFormField).at(0), 'Eleanor M. Vance');
-      await tester.enterText(find.byType(TextFormField).at(1), 'O+');
-      await tester.enterText(find.byType(TextFormField).at(2), 'Penicillin, Sulfa');
-      await tester.enterText(find.byType(TextFormField).at(3), 'Sarah Vance-Miller');
+      // Verify common maintenance medicine preset chips exist
+      expect(find.text('Amlodipine (Norvasc)'), findsOneWidget);
+      expect(find.text('Metformin (Glucophage)'), findsOneWidget);
 
-      // Save form
-      await tester.tap(find.text('SAVE MEDICAL ID'));
-      for (int i = 0; i < 15; i++) {
-        await tester.runAsync(() => Future.delayed(const Duration(milliseconds: 100)));
-        await tester.pump();
-        if (find.text('MEDICAL ID CARD').evaluate().isNotEmpty) {
-          break;
-        }
-      }
+      // Tap Amlodipine preset to autofill
+      await tester.tap(find.text('Amlodipine (Norvasc)'));
       await tester.pumpAndSettle();
 
-      // Now Medical ID Card displays the saved static profile
-      expect(find.text('MEDICAL ID CARD'), findsOneWidget);
-      expect(find.text('PATIENT NAME'), findsOneWidget);
-      expect(find.text('Eleanor M. Vance'), findsOneWidget);
-      expect(find.text('BLOOD TYPE'), findsOneWidget);
-      expect(find.text('O+'), findsOneWidget);
-      expect(find.text('KNOWN ALLERGIES'), findsOneWidget);
-      expect(find.text('Penicillin, Sulfa'), findsOneWidget);
-      expect(find.text('EMERGENCY CONTACT'), findsOneWidget);
-      expect(find.text('Sarah Vance-Miller'), findsOneWidget);
+      expect(find.text('Amlodipine (Norvasc)'), findsWidgets);
+      expect(find.text('5 mg'), findsOneWidget);
 
-      // Verify STRICT REQUIREMENT: No active telephony or Call 911 buttons
-      expect(find.text('CALL 911 NOW'), findsNothing);
-      expect(find.text('CALL 911'), findsNothing);
-      expect(find.text('CALL EMERGENCY CONTACT'), findsNothing);
-      expect(find.text('CALL NOW'), findsNothing);
-
-      // Verify editable feature via Top Corner Edit Icon
-      expect(find.byIcon(Icons.edit_rounded), findsOneWidget);
-      await tester.tap(find.byIcon(Icons.edit_rounded));
+      // Enter high-risk medication to verify auto-population of emergency safety info
+      final nameField = find.widgetWithText(TextField, 'Medication Name (e.g. Painkillers, Cetirizine, Amlodipine)');
+      await tester.enterText(nameField, 'Cetirizine 10mg');
       await tester.pumpAndSettle();
 
-      // Form is pre-filled with existing details
-      expect(find.text('Edit Medical ID'), findsOneWidget);
-      expect(find.text('Eleanor M. Vance'), findsOneWidget);
-      expect(find.text('Sarah Vance-Miller'), findsOneWidget);
-
-      // Modify the name
-      await tester.enterText(find.byType(TextFormField).at(0), 'Eleanor Vance (Senior)');
-      await tester.tap(find.text('SAVE MEDICAL ID'));
-      await tester.runAsync(() => Future.delayed(const Duration(milliseconds: 100)));
-      await tester.pumpAndSettle();
-
-      for (int i = 0; i < 15; i++) {
-        await tester.runAsync(() => Future.delayed(const Duration(milliseconds: 100)));
-        await tester.pump();
-        if (find.text('Eleanor Vance (Senior)').evaluate().isNotEmpty) {
-          break;
-        }
-      }
-
-      // Verify updated profile reflects on Medical ID Card
-      expect(find.text('Eleanor Vance (Senior)'), findsOneWidget);
+      // Verify emergency safety warning auto-populated
+      expect(
+        find.textContaining('HIGH-RISK DRUG: Emergency overdose safety warning automatically populated.'),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(of: find.byType(Dialog), matching: find.textContaining('DO NOT EXCEED 1 TABLET')),
+        findsOneWidget,
+      );
     });
   });
 }
