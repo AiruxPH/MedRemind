@@ -137,6 +137,21 @@ void main() {
       await dbHelper.setHydrationGlasses(8);
       final goalMet = await dbHelper.getHydrationGlasses();
       expect(goalMet, 8);
+
+      // Increment by 1
+      final incremented = await dbHelper.incrementHydrationGlasses(amount: 1);
+      expect(incremented, 9);
+      expect(await dbHelper.getHydrationGlasses(), 9);
+
+      // Test reminder settings
+      final defaultSettings = await dbHelper.getHydrationReminderSettings();
+      expect(defaultSettings['enabled'], isTrue);
+      expect(defaultSettings['intervalHours'], 2);
+
+      await dbHelper.setHydrationReminderSettings(enabled: false, intervalHours: 3);
+      final updatedSettings = await dbHelper.getHydrationReminderSettings();
+      expect(updatedSettings['enabled'], isFalse);
+      expect(updatedSettings['intervalHours'], 3);
     });
 
     test('EmergencyProfile CRUD operations enforce single profile and update updatedAt', () async {

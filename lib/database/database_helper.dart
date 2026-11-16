@@ -380,6 +380,73 @@ class DatabaseHelper {
     );
   }
 
+  /// Increments today's glasses count by [amount] and returns the updated total.
+  Future<int> incrementHydrationGlasses({int amount = 1, String? date}) async {
+    final current = await getHydrationGlasses(date: date);
+    final newCount = (current + amount).clamp(0, 30);
+    await setHydrationGlasses(newCount, date: date);
+    return newCount;
+  }
+
+  /// Fetches hydration reminder settings from SQLite app_settings.
+  Future<Map<String, dynamic>> getHydrationReminderSettings() async {
+    final db = await database;
+    await _ensureAppSettingsTable(db);
+
+    final List<Map<String, dynamic>> maps = await db.query(tableAppSettings);
+    final settingsMap = {for (var row in maps) row[columnSettingKey] as String: row[columnSettingValue] as String};
+
+    final bool enabled = (settingsMap['hydration_reminders_enabled'] ?? 'true') == 'true';
+    final int intervalHours = int.tryParse(settingsMap['hydration_reminder_interval'] ?? '2') ?? 2;
+    final int startHour = int.tryParse(settingsMap['hydration_window_start'] ?? '8') ?? 8;
+    final int endHour = int.tryParse(settingsMap['hydration_window_end'] ?? '20') ?? 20;
+
+    return {
+      'enabled': enabled,
+      'intervalHours': intervalHours,
+      'startHour': startHour,
+      'endHour': endHour,
+    };
+  }
+
+  /// Persists hydration reminder settings to SQLite and updates scheduled alarms.
+  Future<void> setHydrationReminderSettings({
+    required bool enabled,
+    required int intervalHours,
+    int startHour = 8,
+    int endHour = 20,
+  }) async {
+    final db = await database;
+    await _ensureAppSettingsTable(db);
+
+    await db.insert(
+      tableAppSettings,
+      {columnSettingKey: 'hydration_reminders_enabled', columnSettingValue: enabled.toString()},
+      conflictAlgorithm: ConflictAlgorithm.replace,
+    );
+    await db.insert(
+      tableAppSettings,
+      {columnSettingKey: 'hydration_reminder_interval', columnSettingValue: intervalHours.toString()},
+      conflictAlgorithm: ConflictAlgorithm.replace,
+    );
+    await db.insert(
+      tableAppSettings,
+      {columnSettingKey: 'hydration_window_start', columnSettingValue: startHour.toString()},
+      conflictAlgorithm: ConflictAlgorithm.replace,
+    );
+    await db.insert(
+      tableAppSettings,
+      {columnSettingKey: 'hydration_window_end', columnSettingValue: endHour.toString()},
+      conflictAlgorithm: ConflictAlgorithm.replace,
+    );
+
+    if (enabled) {
+      await NotificationService.instance.scheduleHydrationReminders();
+    } else {
+      await NotificationService.instance.cancelHydrationReminders();
+    }
+  }
+
   String _getTodayKey() {
     final now = DateTime.now();
     final month = now.month.toString().padLeft(2, '0');

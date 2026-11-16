@@ -1,9 +1,10 @@
 import 'package:flutter/material.dart';
 import '../database/database_helper.dart';
 
-/// Senior-Friendly, Ultra-Simple, High-Contrast Hydration Screen.
-/// Features a massive visual counter for an 8-glass daily target
-/// that is saved strictly offline in local SQLite storage.
+/// Senior-Friendly, High-Contrast Hydration Screen.
+/// Features a massive visual counter for an 8-glass daily target,
+/// configurable interval reminders (Every 1h, 2h, 3h, 4h between 8 AM - 8 PM),
+/// and fast 1-tap logging for glasses and full bottles.
 class HydrationScreen extends StatefulWidget {
   const HydrationScreen({super.key});
 
@@ -19,19 +20,27 @@ class _HydrationScreenState extends State<HydrationScreen> {
   int _glassesDrunk = 0;
   bool _isLoading = true;
 
+  // Hydration Reminder Settings
+  bool _remindersEnabled = true;
+  int _intervalHours = 2;
+
   @override
   void initState() {
     super.initState();
     _loadLocalHydration();
   }
 
-  /// Loads today's persisted water intake count directly from local SQLite.
+  /// Loads today's persisted water intake and reminder settings from SQLite.
   Future<void> _loadLocalHydration() async {
     try {
       final savedGlasses = await _dbHelper.getHydrationGlasses();
+      final reminderSettings = await _dbHelper.getHydrationReminderSettings();
+
       if (mounted) {
         setState(() {
           _glassesDrunk = savedGlasses;
+          _remindersEnabled = reminderSettings['enabled'] as bool;
+          _intervalHours = reminderSettings['intervalHours'] as int;
           _isLoading = false;
         });
       }
@@ -51,8 +60,27 @@ class _HydrationScreenState extends State<HydrationScreen> {
     await _dbHelper.setHydrationGlasses(clamped);
   }
 
-  Future<void> _addGlass() async {
-    await _updateCount(_glassesDrunk + 1);
+  Future<void> _addGlasses(int count) async {
+    await _updateCount(_glassesDrunk + count);
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).hideCurrentSnackBar();
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        behavior: SnackBarBehavior.floating,
+        backgroundColor: const Color(0xFF0284C7),
+        duration: const Duration(seconds: 2),
+        content: Row(
+          children: [
+            const Icon(Icons.water_drop_rounded, color: Colors.white, size: 20),
+            const SizedBox(width: 8),
+            Text(
+              count == 1 ? '+1 Glass (250 ml) logged!' : '+$count Glasses (500 ml) logged!',
+              style: const TextStyle(fontWeight: FontWeight.bold, color: Colors.white),
+            ),
+          ],
+        ),
+      ),
+    );
   }
 
   Future<void> _removeGlass() async {
@@ -63,6 +91,51 @@ class _HydrationScreenState extends State<HydrationScreen> {
 
   Future<void> _resetToday() async {
     await _updateCount(0);
+  }
+
+  /// Updates reminder preferences and syncs background alarms
+  Future<void> _toggleReminders(bool value) async {
+    setState(() => _remindersEnabled = value);
+    await _dbHelper.setHydrationReminderSettings(
+      enabled: value,
+      intervalHours: _intervalHours,
+    );
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).hideCurrentSnackBar();
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        behavior: SnackBarBehavior.floating,
+        backgroundColor: value ? const Color(0xFF15803D) : const Color(0xFF475569),
+        duration: const Duration(seconds: 2),
+        content: Text(
+          value
+              ? '💧 Hydration reminders enabled (Every $_intervalHours hrs)'
+              : 'Hydration reminders paused.',
+          style: const TextStyle(fontWeight: FontWeight.bold, color: Colors.white),
+        ),
+      ),
+    );
+  }
+
+  Future<void> _changeInterval(int hours) async {
+    setState(() => _intervalHours = hours);
+    await _dbHelper.setHydrationReminderSettings(
+      enabled: _remindersEnabled,
+      intervalHours: hours,
+    );
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).hideCurrentSnackBar();
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        behavior: SnackBarBehavior.floating,
+        backgroundColor: const Color(0xFF0284C7),
+        duration: const Duration(seconds: 2),
+        content: Text(
+          '💧 Reminders updated: Every $hours hours during waking hours (8 AM - 8 PM).',
+          style: const TextStyle(fontWeight: FontWeight.bold, color: Colors.white),
+        ),
+      ),
+    );
   }
 
   @override
@@ -79,9 +152,9 @@ class _HydrationScreenState extends State<HydrationScreen> {
         foregroundColor: Colors.white,
         elevation: 4,
         toolbarHeight: 70,
-        title: Column(
+        title: const Column(
           crossAxisAlignment: CrossAxisAlignment.start,
-          children: const [
+          children: [
             Text(
               'Hydration',
               style: TextStyle(
@@ -109,11 +182,16 @@ class _HydrationScreenState extends State<HydrationScreen> {
             )
           : SafeArea(
               child: SingleChildScrollView(
-                padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 20),
+                padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 18),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    // Massive Visual Counter Card
+                    // 1. TOP REMINDER CONTROLLER CARD
+                    _buildReminderControllerCard(),
+
+                    const SizedBox(height: 18),
+
+                    // 2. MASSIVE VISUAL COUNTER CARD
                     Container(
                       padding: const EdgeInsets.symmetric(vertical: 24, horizontal: 16),
                       decoration: BoxDecoration(
@@ -162,7 +240,7 @@ class _HydrationScreenState extends State<HydrationScreen> {
                           Text(
                             '$_glassesDrunk',
                             style: TextStyle(
-                              fontSize: 108,
+                              fontSize: 104,
                               height: 1.0,
                               fontWeight: FontWeight.w900,
                               color: goalMet ? const Color(0xFF16A34A) : const Color(0xFF0284C7),
@@ -192,7 +270,7 @@ class _HydrationScreenState extends State<HydrationScreen> {
                             ),
                           ),
 
-                          const SizedBox(height: 20),
+                          const SizedBox(height: 18),
 
                           // High Contrast Progress Bar
                           ClipRRect(
@@ -239,81 +317,59 @@ class _HydrationScreenState extends State<HydrationScreen> {
                       ),
                     ),
 
-                    const SizedBox(height: 24),
+                    const SizedBox(height: 20),
 
-                    // MASSIVE PRIMARY ACTION: + 1 GLASS
-                    SizedBox(
-                      height: 68,
-                      child: ElevatedButton.icon(
-                        onPressed: _addGlass,
-                        icon: const Icon(Icons.add_circle, size: 34),
-                        label: const Text(
-                          '+1 GLASS (250 ML)',
-                          style: TextStyle(
-                            fontSize: 20,
-                            fontWeight: FontWeight.w900,
-                            letterSpacing: 0.8,
-                          ),
-                        ),
-                        style: ElevatedButton.styleFrom(
-                          backgroundColor: const Color(0xFF0284C7),
-                          foregroundColor: Colors.white,
-                          elevation: 4,
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(18),
-                            side: const BorderSide(color: Color(0xFF0369A1), width: 2),
-                          ),
-                        ),
-                      ),
-                    ),
-
-                    const SizedBox(height: 14),
-
-                    // SECONDARY ACTIONS: REMOVE & RESET
+                    // 3. FAST LOGGING ACTION BUTTONS (Glass + Bottle)
                     Row(
                       children: [
                         Expanded(
+                          flex: 3,
                           child: SizedBox(
-                            height: 54,
-                            child: OutlinedButton.icon(
-                              onPressed: _glassesDrunk > 0 ? _removeGlass : null,
-                              icon: const Icon(Icons.remove_circle_outline, size: 24),
+                            height: 64,
+                            child: ElevatedButton.icon(
+                              onPressed: () => _addGlasses(1),
+                              icon: const Icon(Icons.add_circle, size: 28),
                               label: const Text(
-                                'REMOVE 1',
+                                '+1 GLASS (250 ML)',
                                 style: TextStyle(
                                   fontSize: 16,
-                                  fontWeight: FontWeight.w800,
+                                  fontWeight: FontWeight.w900,
+                                  letterSpacing: 0.5,
                                 ),
                               ),
-                              style: OutlinedButton.styleFrom(
-                                foregroundColor: const Color(0xFF0F172A),
-                                side: const BorderSide(color: Color(0xFF64748B), width: 2),
+                              style: ElevatedButton.styleFrom(
+                                backgroundColor: const Color(0xFF0284C7),
+                                foregroundColor: Colors.white,
+                                elevation: 3,
                                 shape: RoundedRectangleBorder(
-                                  borderRadius: BorderRadius.circular(14),
+                                  borderRadius: BorderRadius.circular(16),
+                                  side: const BorderSide(color: Color(0xFF0369A1), width: 2),
                                 ),
                               ),
                             ),
                           ),
                         ),
-                        const SizedBox(width: 12),
+                        const SizedBox(width: 10),
                         Expanded(
+                          flex: 2,
                           child: SizedBox(
-                            height: 54,
-                            child: OutlinedButton.icon(
-                              onPressed: _glassesDrunk > 0 ? _resetToday : null,
-                              icon: const Icon(Icons.refresh_rounded, size: 24),
+                            height: 64,
+                            child: ElevatedButton.icon(
+                              onPressed: () => _addGlasses(2),
+                              icon: const Icon(Icons.local_drink_rounded, size: 24),
                               label: const Text(
-                                'RESET',
+                                '+2 BOTTLE',
                                 style: TextStyle(
-                                  fontSize: 16,
-                                  fontWeight: FontWeight.w800,
+                                  fontSize: 14,
+                                  fontWeight: FontWeight.w900,
                                 ),
                               ),
-                              style: OutlinedButton.styleFrom(
-                                foregroundColor: const Color(0xFFDC2626),
-                                side: const BorderSide(color: Color(0xFFDC2626), width: 2),
+                              style: ElevatedButton.styleFrom(
+                                backgroundColor: const Color(0xFF0369A1),
+                                foregroundColor: Colors.white,
+                                elevation: 3,
                                 shape: RoundedRectangleBorder(
-                                  borderRadius: BorderRadius.circular(14),
+                                  borderRadius: BorderRadius.circular(16),
                                 ),
                               ),
                             ),
@@ -322,7 +378,62 @@ class _HydrationScreenState extends State<HydrationScreen> {
                       ],
                     ),
 
-                    const SizedBox(height: 22),
+                    const SizedBox(height: 12),
+
+                    // 4. SECONDARY ACTIONS: REMOVE & RESET
+                    Row(
+                      children: [
+                        Expanded(
+                          child: SizedBox(
+                            height: 50,
+                            child: OutlinedButton.icon(
+                              onPressed: _glassesDrunk > 0 ? _removeGlass : null,
+                              icon: const Icon(Icons.remove_circle_outline, size: 22),
+                              label: const Text(
+                                'REMOVE 1',
+                                style: TextStyle(
+                                  fontSize: 15,
+                                  fontWeight: FontWeight.w800,
+                                ),
+                              ),
+                              style: OutlinedButton.styleFrom(
+                                foregroundColor: const Color(0xFF0F172A),
+                                side: const BorderSide(color: Color(0xFF64748B), width: 2),
+                                shape: RoundedRectangleBorder(
+                                  borderRadius: BorderRadius.circular(12),
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: SizedBox(
+                            height: 50,
+                            child: OutlinedButton.icon(
+                              onPressed: _glassesDrunk > 0 ? _resetToday : null,
+                              icon: const Icon(Icons.refresh_rounded, size: 22),
+                              label: const Text(
+                                'RESET',
+                                style: TextStyle(
+                                  fontSize: 15,
+                                  fontWeight: FontWeight.w800,
+                                ),
+                              ),
+                              style: OutlinedButton.styleFrom(
+                                foregroundColor: const Color(0xFFDC2626),
+                                side: const BorderSide(color: Color(0xFFDC2626), width: 2),
+                                shape: RoundedRectangleBorder(
+                                  borderRadius: BorderRadius.circular(12),
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+
+                    const SizedBox(height: 18),
 
                     // Offline Local Storage Info Note
                     Container(
@@ -332,9 +443,9 @@ class _HydrationScreenState extends State<HydrationScreen> {
                         borderRadius: BorderRadius.circular(14),
                         border: Border.all(color: const Color(0xFFCBD5E1), width: 1.5),
                       ),
-                      child: Row(
+                      child: const Row(
                         mainAxisAlignment: MainAxisAlignment.center,
-                        children: const [
+                        children: [
                           Icon(Icons.save_rounded, size: 20, color: Color(0xFF475569)),
                           SizedBox(width: 8),
                           Text(
@@ -352,6 +463,156 @@ class _HydrationScreenState extends State<HydrationScreen> {
                 ),
               ),
             ),
+    );
+  }
+
+  /// Top Reminder Scheduler Control Card
+  Widget _buildReminderControllerCard() {
+    return Container(
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(
+          color: _remindersEnabled ? const Color(0xFF0284C7) : const Color(0xFFCBD5E1),
+          width: 2,
+        ),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withValues(alpha: 0.04),
+            blurRadius: 8,
+            offset: const Offset(0, 2),
+          ),
+        ],
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          // Header: Icon + Title + Switch
+          Row(
+            children: [
+              Container(
+                padding: const EdgeInsets.all(8),
+                decoration: BoxDecoration(
+                  color: _remindersEnabled ? const Color(0xFFE0F2FE) : const Color(0xFFF1F5F9),
+                  borderRadius: BorderRadius.circular(10),
+                ),
+                child: Icon(
+                  Icons.alarm_on_rounded,
+                  size: 24,
+                  color: _remindersEnabled ? const Color(0xFF0284C7) : const Color(0xFF64748B),
+                ),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const Text(
+                      'Hydration Reminders',
+                      style: TextStyle(
+                        fontSize: 17,
+                        fontWeight: FontWeight.w900,
+                        color: Color(0xFF0F172A),
+                      ),
+                    ),
+                    Text(
+                      _remindersEnabled
+                          ? 'Active every $_intervalHours hours (8 AM – 8 PM)'
+                          : 'Reminders are currently paused',
+                      style: TextStyle(
+                        fontSize: 12.5,
+                        fontWeight: FontWeight.w600,
+                        color: _remindersEnabled ? const Color(0xFF0369A1) : const Color(0xFF64748B),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              Switch(
+                value: _remindersEnabled,
+                onChanged: _toggleReminders,
+                activeTrackColor: const Color(0xFF0284C7),
+              ),
+            ],
+          ),
+
+          if (_remindersEnabled) ...[
+            const SizedBox(height: 14),
+            const Divider(height: 1, color: Color(0xFFF1F5F9)),
+            const SizedBox(height: 12),
+            const Text(
+              'REMINDER INTERVAL:',
+              style: TextStyle(
+                fontSize: 11,
+                fontWeight: FontWeight.w900,
+                letterSpacing: 0.8,
+                color: Color(0xFF64748B),
+              ),
+            ),
+            const SizedBox(height: 8),
+            Row(
+              children: [1, 2, 3, 4].map((hours) {
+                final isSelected = _intervalHours == hours;
+                return Expanded(
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 3.0),
+                    child: InkWell(
+                      onTap: () => _changeInterval(hours),
+                      borderRadius: BorderRadius.circular(10),
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(vertical: 8),
+                        decoration: BoxDecoration(
+                          color: isSelected ? const Color(0xFF0284C7) : const Color(0xFFF8FAFC),
+                          borderRadius: BorderRadius.circular(10),
+                          border: Border.all(
+                            color: isSelected ? const Color(0xFF0284C7) : const Color(0xFFCBD5E1),
+                            width: 1.8,
+                          ),
+                        ),
+                        child: Text(
+                          'Every ${hours}h',
+                          textAlign: TextAlign.center,
+                          style: TextStyle(
+                            fontSize: 12.5,
+                            fontWeight: FontWeight.w900,
+                            color: isSelected ? Colors.white : const Color(0xFF334155),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                );
+              }).toList(),
+            ),
+            const SizedBox(height: 10),
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+              decoration: BoxDecoration(
+                color: const Color(0xFFF0FDF4),
+                borderRadius: BorderRadius.circular(8),
+                border: Border.all(color: const Color(0xFFBBF7D0)),
+              ),
+              child: const Row(
+                children: [
+                  Icon(Icons.bedtime_outlined, size: 16, color: Color(0xFF16A34A)),
+                  SizedBox(width: 6),
+                  Expanded(
+                    child: Text(
+                      'Sleep Protected: Reminders only run 8 AM – 8 PM.',
+                      style: TextStyle(
+                        fontSize: 11.5,
+                        fontWeight: FontWeight.w700,
+                        color: Color(0xFF166534),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ],
+      ),
     );
   }
 }

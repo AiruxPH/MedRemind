@@ -140,16 +140,73 @@ class _MedicationDashboardScreenState extends State<MedicationDashboardScreen> {
         margin: const EdgeInsets.only(left: 12, right: 12, bottom: 12),
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
         backgroundColor: willBeTaken ? const Color(0xFF15803D) : const Color(0xFF0F172A),
-        duration: const Duration(seconds: 3),
-        content: Text(
-          willBeTaken
-              ? '✔ ${med.name} taken'
-              : '↩ ${med.name} not taken',
-          style: const TextStyle(
-            fontSize: 14,
-            fontWeight: FontWeight.bold,
-            color: Colors.white,
-          ),
+        duration: const Duration(seconds: 4),
+        content: Row(
+          children: [
+            Expanded(
+              child: Text(
+                willBeTaken
+                    ? '✔ ${med.name} taken'
+                    : '↩ ${med.name} not taken',
+                style: const TextStyle(
+                  fontSize: 14,
+                  fontWeight: FontWeight.bold,
+                  color: Colors.white,
+                ),
+              ),
+            ),
+            if (willBeTaken) ...[
+              InkWell(
+                onTap: () async {
+                  ScaffoldMessenger.of(context).hideCurrentSnackBar();
+                  await _dbHelper.incrementHydrationGlasses(amount: 1);
+                  if (mounted) {
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      SnackBar(
+                        behavior: SnackBarBehavior.floating,
+                        backgroundColor: const Color(0xFF0284C7),
+                        duration: const Duration(seconds: 2),
+                        content: const Row(
+                          children: [
+                            Icon(Icons.water_drop_rounded, color: Colors.white, size: 20),
+                            SizedBox(width: 8),
+                            Text(
+                              '💧 1 Glass of water logged with dose!',
+                              style: TextStyle(fontWeight: FontWeight.bold, color: Colors.white),
+                            ),
+                          ],
+                        ),
+                      ),
+                    );
+                  }
+                },
+                borderRadius: BorderRadius.circular(6),
+                child: Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
+                  decoration: BoxDecoration(
+                    color: const Color(0xFF0284C7),
+                    borderRadius: BorderRadius.circular(6),
+                  ),
+                  child: const Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(Icons.water_drop_rounded, size: 14, color: Colors.white),
+                      SizedBox(width: 3),
+                      Text(
+                        '+1 WATER',
+                        style: TextStyle(
+                          color: Colors.white,
+                          fontSize: 11,
+                          fontWeight: FontWeight.w900,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+              const SizedBox(width: 6),
+            ],
+          ],
         ),
         action: SnackBarAction(
           label: 'UNDO',

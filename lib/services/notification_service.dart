@@ -44,6 +44,16 @@ class NotificationService {
     vibrationPattern: Int64List.fromList([0, 800, 400, 800, 400, 1200]),
   );
 
+  /// Daytime notification channel dedicated to periodic Hydration Reminders
+  static const AndroidNotificationChannel _hydrationChannel = AndroidNotificationChannel(
+    'medremind_hydration_channel',
+    'Hydration Reminders (Water Intake)',
+    description: 'Periodic daytime reminders to drink water and maintain daily hydration',
+    importance: Importance.high,
+    playSound: true,
+    enableVibration: true,
+  );
+
   /// Returns true if a local notifications platform plugin is registered in the current runtime.
   bool get isPlatformAvailable {
     if (kIsWeb) return false;
@@ -82,7 +92,9 @@ class NotificationService {
       settings: initializationSettings,
       onDidReceiveNotificationResponse: (NotificationResponse response) async {
         debugPrint('Notification tapped with payload: ${response.payload}, actionId: ${response.actionId}');
-        if (response.payload != null && response.actionId != null) {
+        if (response.payload == 'hydration_reminder') {
+          await _handleHydrationNotificationAction(response.actionId);
+        } else if (response.payload != null && response.actionId != null) {
           await _handleNotificationAction(response.payload!, response.actionId!);
         }
       },
@@ -94,6 +106,7 @@ class NotificationService {
           .resolvePlatformSpecificImplementation<AndroidFlutterLocalNotificationsPlugin>();
       await androidImplementation?.createNotificationChannel(_alarmChannel);
       await androidImplementation?.createNotificationChannel(_discreetChannel);
+      await androidImplementation?.createNotificationChannel(_hydrationChannel);
     }
 
     _isInitialized = true;
@@ -526,6 +539,189 @@ class NotificationService {
       await _notificationsPlugin.cancel(id: notificationId);
     } catch (e) {
       debugPrint('Error canceling alarm: $e');
+    }
+  }
+
+  static const int hydrationNotificationId = 770001;
+
+  /// Handles interactive action buttons for Hydration reminders (+1 DRANK, SNOOZE)
+  Future<void> _handleHydrationNotificationAction(String? actionId) async {
+    try {
+      if (actionId == 'action_drank_water') {
+        // Increment today's water count by 1 glass
+        await DatabaseHelper.instance.incrementHydrationGlasses(amount: 1);
+        debugPrint('Logged +1 glass of water from notification action button');
+      }
+
+      if (actionId == 'action_snooze_water') {
+        // Snooze for 30 minutes
+        await scheduleHydrationSnooze(minutes: 30);
+      } else {
+        // Schedule next regular interval reminder
+        await scheduleHydrationReminders();
+      }
+    } catch (e) {
+      debugPrint('Error handling hydration notification action: $e');
+    }
+  }
+
+  /// Schedules the next periodic hydration reminder within waking hours (8:00 AM - 8:00 PM).
+  Future<void> scheduleHydrationReminders() async {
+    await initialize();
+    await syncDeviceTimezone();
+    if (!isPlatformAvailable) return;
+
+    final settings = await DatabaseHelper.instance.getHydrationReminderSettings();
+    final bool enabled = settings['enabled'] as bool;
+    final int intervalHours = settings['intervalHours'] as int;
+    final int startHour = settings['startHour'] as int;
+    final int endHour = settings['endHour'] as int;
+
+    if (!enabled) {
+      await cancelHydrationReminders();
+      return;
+    }
+
+    final now = tz.TZDateTime.now(tz.local);
+    tz.TZDateTime scheduledDate = now.add(Duration(hours: intervalHours));
+
+    // If scheduled time falls outside waking hours (after 8 PM or before 8 AM)
+    if (scheduledDate.hour >= endHour) {
+      // Advance to tomorrow at startHour (8:00 AM)
+      final tomorrow = now.add(const Duration(days: 1));
+      scheduledDate = tz.TZDateTime(
+        tz.local,
+        tomorrow.year,
+        tomorrow.month,
+        tomorrow.day,
+        startHour,
+        0,
+        0,
+      );
+    } else if (scheduledDate.hour < startHour) {
+      // Advance to startHour (8:00 AM) today
+      scheduledDate = tz.TZDateTime(
+        tz.local,
+        now.year,
+        now.month,
+        now.day,
+        startHour,
+        0,
+        0,
+      );
+    }
+
+    final AndroidNotificationDetails androidDetails = AndroidNotificationDetails(
+      _hydrationChannel.id,
+      _hydrationChannel.name,
+      channelDescription: _hydrationChannel.description,
+      importance: Importance.high,
+      priority: Priority.high,
+      playSound: true,
+      enableVibration: true,
+      category: AndroidNotificationCategory.reminder,
+      color: const Color(0xFF0284C7),
+      actions: const <AndroidNotificationAction>[
+        AndroidNotificationAction(
+          'action_drank_water',
+          '+1 DRANK (250ml)',
+          showsUserInterface: false,
+          cancelNotification: true,
+        ),
+        AndroidNotificationAction(
+          'action_snooze_water',
+          'SNOOZE (30m)',
+          showsUserInterface: false,
+          cancelNotification: true,
+        ),
+      ],
+      styleInformation: const BigTextStyleInformation(
+        'Drinking water regularly helps your body absorb medications and maintain energy.\nTap "+1 DRANK" to log 1 glass instantly.',
+        contentTitle: '💧 Hydration Reminder',
+        summaryText: 'Daily Goal: 8 Glasses',
+      ),
+    );
+
+    try {
+      await _notificationsPlugin.zonedSchedule(
+        id: hydrationNotificationId,
+        title: '💧 Time for a Glass of Water',
+        body: 'Drink 1 glass (250 ml) to stay on track with your daily goal.',
+        scheduledDate: scheduledDate,
+        notificationDetails: NotificationDetails(android: androidDetails),
+        androidScheduleMode: AndroidScheduleMode.exactAllowWhileIdle,
+        payload: 'hydration_reminder',
+      );
+      debugPrint('Hydration reminder scheduled for $scheduledDate (Interval: $intervalHours hrs)');
+    } catch (e) {
+      debugPrint('Hydration exact alarm failed ($e), falling back to inexact');
+      try {
+        await _notificationsPlugin.zonedSchedule(
+          id: hydrationNotificationId,
+          title: '💧 Time for a Glass of Water',
+          body: 'Drink 1 glass (250 ml) to stay on track with your daily goal.',
+          scheduledDate: scheduledDate,
+          notificationDetails: NotificationDetails(android: androidDetails),
+          androidScheduleMode: AndroidScheduleMode.inexactAllowWhileIdle,
+          payload: 'hydration_reminder',
+        );
+      } catch (_) {}
+    }
+  }
+
+  /// Snoozes the hydration reminder by [minutes] minutes.
+  Future<void> scheduleHydrationSnooze({int minutes = 30}) async {
+    await initialize();
+    if (!isPlatformAvailable) return;
+
+    final scheduledDate = tz.TZDateTime.now(tz.local).add(Duration(minutes: minutes));
+
+    final AndroidNotificationDetails androidDetails = AndroidNotificationDetails(
+      _hydrationChannel.id,
+      _hydrationChannel.name,
+      channelDescription: _hydrationChannel.description,
+      importance: Importance.high,
+      priority: Priority.high,
+      playSound: true,
+      enableVibration: true,
+      category: AndroidNotificationCategory.reminder,
+      color: const Color(0xFF0284C7),
+      actions: const <AndroidNotificationAction>[
+        AndroidNotificationAction(
+          'action_drank_water',
+          '+1 DRANK (250ml)',
+          showsUserInterface: false,
+          cancelNotification: true,
+        ),
+        AndroidNotificationAction(
+          'action_snooze_water',
+          'SNOOZE (30m)',
+          showsUserInterface: false,
+          cancelNotification: true,
+        ),
+      ],
+    );
+
+    try {
+      await _notificationsPlugin.zonedSchedule(
+        id: hydrationNotificationId,
+        title: '💧 Snoozed Hydration Reminder',
+        body: 'Time for your glass of water (250 ml). Tap "+1 DRANK" to log.',
+        scheduledDate: scheduledDate,
+        notificationDetails: NotificationDetails(android: androidDetails),
+        androidScheduleMode: AndroidScheduleMode.exactAllowWhileIdle,
+        payload: 'hydration_reminder',
+      );
+    } catch (_) {}
+  }
+
+  /// Cancels any active scheduled hydration reminder.
+  Future<void> cancelHydrationReminders() async {
+    if (!isPlatformAvailable) return;
+    try {
+      await _notificationsPlugin.cancel(id: hydrationNotificationId);
+    } catch (e) {
+      debugPrint('Error canceling hydration reminder: $e');
     }
   }
 
