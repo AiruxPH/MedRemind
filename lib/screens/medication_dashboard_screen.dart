@@ -605,6 +605,9 @@ class _MedicationDashboardScreenState extends State<MedicationDashboardScreen> {
     int selectedIntervalHours = 8;
     TimeOfDay selectedSpecificTime = const TimeOfDay(hour: 8, minute: 0);
 
+    List<MedicineSuggestion> liveSuggestions = [];
+    bool isSuggestionSelected = false;
+
     await showDialog<void>(
       context: context,
       barrierDismissible: false,
@@ -632,10 +635,81 @@ class _MedicationDashboardScreenState extends State<MedicationDashboardScreen> {
             void onDrugNameChanged(String val) {
               final autoWarning = detectEmergencySafetyWarning(val);
               setModalState(() {
+                isSuggestionSelected = false;
+                liveSuggestions = getLiveMedicineSuggestions(val);
                 if (autoWarning != null && autoWarning.isNotEmpty) {
                   emergencySafetyInfoController.text = autoWarning;
                 } else {
                   emergencySafetyInfoController.clear();
+                }
+              });
+            }
+
+            void selectSuggestion(MedicineSuggestion suggestion) {
+              setModalState(() {
+                isSuggestionSelected = true;
+                liveSuggestions = [];
+                nameController.text = suggestion.name;
+                dosageController.text = suggestion.defaultDosage ?? '';
+                instructionController.text = suggestion.defaultInstructions ?? '';
+                selectedMedicineType = suggestion.category;
+                if (suggestion.emergencySafetyInfo != null &&
+                    suggestion.emergencySafetyInfo!.isNotEmpty) {
+                  emergencySafetyInfoController.text = suggestion.emergencySafetyInfo!;
+                } else {
+                  final autoWarning = detectEmergencySafetyWarning(suggestion.name);
+                  if (autoWarning != null && autoWarning.isNotEmpty) {
+                    emergencySafetyInfoController.text = autoWarning;
+                  } else {
+                    emergencySafetyInfoController.clear();
+                  }
+                }
+
+                final sched = suggestion.defaultSchedule;
+                if (sched != null && sched.startsWith('Every 1 Day')) {
+                  scheduleType = 'daily';
+                } else if (sched != null && sched.startsWith('Every')) {
+                  scheduleType = 'interval';
+                  final match = RegExp(r'(\d+)').firstMatch(sched);
+                  if (match != null) {
+                    selectedIntervalHours = int.parse(match.group(1)!);
+                  }
+                } else {
+                  scheduleType = 'time';
+                }
+              });
+            }
+
+            void selectSuggestion(MedicineSuggestion suggestion) {
+              setModalState(() {
+                isSuggestionSelected = true;
+                liveSuggestions = [];
+                nameController.text = suggestion.name;
+                dosageController.text = suggestion.defaultDosage;
+                instructionController.text = suggestion.defaultInstructions;
+                selectedMedicineType = suggestion.category;
+                if (suggestion.emergencySafetyInfo != null &&
+                    suggestion.emergencySafetyInfo!.isNotEmpty) {
+                  emergencySafetyInfoController.text = suggestion.emergencySafetyInfo!;
+                } else {
+                  final autoWarning = detectEmergencySafetyWarning(suggestion.name);
+                  if (autoWarning != null && autoWarning.isNotEmpty) {
+                    emergencySafetyInfoController.text = autoWarning;
+                  } else {
+                    emergencySafetyInfoController.clear();
+                  }
+                }
+
+                if (suggestion.defaultSchedule.startsWith('Every 1 Day')) {
+                  scheduleType = 'daily';
+                } else if (suggestion.defaultSchedule.startsWith('Every')) {
+                  scheduleType = 'interval';
+                  final match = RegExp(r'(\d+)').firstMatch(suggestion.defaultSchedule);
+                  if (match != null) {
+                    selectedIntervalHours = int.parse(match.group(1)!);
+                  }
+                } else {
+                  scheduleType = 'time';
                 }
               });
             }
@@ -754,6 +828,8 @@ class _MedicationDashboardScreenState extends State<MedicationDashboardScreen> {
                                       ),
                                       onPressed: () {
                                         setModalState(() {
+                                          isSuggestionSelected = true;
+                                          liveSuggestions = [];
                                           nameController.text = preset.name;
                                           dosageController.text = preset.defaultDosage;
                                           instructionController.text = preset.defaultInstructions;
@@ -894,6 +970,145 @@ class _MedicationDashboardScreenState extends State<MedicationDashboardScreen> {
                             ),
                           ),
                         ),
+
+                        // LIVE PREDICTIVE MEDICATION SUGGESTIONS (Disappears upon selection)
+                        if (!isSuggestionSelected && liveSuggestions.isNotEmpty) ...[
+                          const SizedBox(height: 8),
+                          Container(
+                            decoration: BoxDecoration(
+                              color: const Color(0xFFF8FAFC),
+                              borderRadius: BorderRadius.circular(12),
+                              border: Border.all(
+                                color: const Color(0xFF0284C7),
+                                width: 2.0,
+                              ),
+                              boxShadow: const [
+                                BoxShadow(
+                                  color: Color(0x18000000),
+                                  blurRadius: 6,
+                                  offset: Offset(0, 3),
+                                ),
+                              ],
+                            ),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              children: [
+                                Padding(
+                                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                                  child: Row(
+                                    children: [
+                                      const Icon(Icons.search_rounded, size: 16, color: Color(0xFF0284C7)),
+                                      const SizedBox(width: 6),
+                                      const Expanded(
+                                        child: Text(
+                                          'Medication Suggestions (Tap to choose):',
+                                          style: TextStyle(
+                                            fontSize: 12,
+                                            fontWeight: FontWeight.w800,
+                                            color: Color(0xFF0284C7),
+                                          ),
+                                        ),
+                                      ),
+                                      Text(
+                                        '${liveSuggestions.length} found',
+                                        style: const TextStyle(
+                                          fontSize: 11,
+                                          fontWeight: FontWeight.w700,
+                                          color: Color(0xFF64748B),
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                                const Divider(height: 1, thickness: 1, color: Color(0xFFE2E8F0)),
+                                ...liveSuggestions.map((suggestion) {
+                                  final iconData = suggestion.isHighRisk
+                                      ? Icons.warning_amber_rounded
+                                      : (suggestion.category == 'Injection'
+                                          ? Icons.vaccines_rounded
+                                          : (suggestion.category == 'Inhaler'
+                                              ? Icons.air_rounded
+                                              : (suggestion.category == 'Skin Patch'
+                                                  ? Icons.healing_rounded
+                                                  : (suggestion.category == 'Liquid Drops'
+                                                      ? Icons.water_drop_rounded
+                                                      : Icons.medication_rounded))));
+                                  final iconColor = suggestion.isHighRisk
+                                      ? const Color(0xFFDC2626)
+                                      : const Color(0xFF0284C7);
+
+                                  return InkWell(
+                                    key: Key('live_suggestion_${suggestion.name}'),
+                                    onTap: () => selectSuggestion(suggestion),
+                                    child: Padding(
+                                      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                                      child: Row(
+                                        children: [
+                                          Icon(iconData, size: 20, color: iconColor),
+                                          const SizedBox(width: 10),
+                                          Expanded(
+                                            child: Column(
+                                              crossAxisAlignment: CrossAxisAlignment.start,
+                                              children: [
+                                                Row(
+                                                  children: [
+                                                    Flexible(
+                                                      child: Text(
+                                                        suggestion.name,
+                                                        style: TextStyle(
+                                                          fontSize: 14,
+                                                          fontWeight: FontWeight.w800,
+                                                          color: suggestion.isHighRisk
+                                                              ? const Color(0xFFB91C1C)
+                                                              : const Color(0xFF0F172A),
+                                                        ),
+                                                      ),
+                                                    ),
+                                                    if (suggestion.isHighRisk) ...[
+                                                      const SizedBox(width: 6),
+                                                      Container(
+                                                        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                                                        decoration: BoxDecoration(
+                                                          color: const Color(0xFFFEE2E2),
+                                                          borderRadius: BorderRadius.circular(4),
+                                                          border: Border.all(color: const Color(0xFFDC2626), width: 1),
+                                                        ),
+                                                        child: const Text(
+                                                          'HIGH-ALERT',
+                                                          style: TextStyle(
+                                                            fontSize: 9,
+                                                            fontWeight: FontWeight.w900,
+                                                            color: Color(0xFFDC2626),
+                                                          ),
+                                                        ),
+                                                      ),
+                                                    ],
+                                                  ],
+                                                ),
+                                                const SizedBox(height: 2),
+                                                Text(
+                                                  suggestion.subtitle != null
+                                                      ? '${suggestion.subtitle} • ${suggestion.category} (${suggestion.defaultDosage ?? ""})'
+                                                      : '${suggestion.category} • ${suggestion.defaultDosage ?? ""}',
+                                                  style: const TextStyle(
+                                                    fontSize: 11.5,
+                                                    fontWeight: FontWeight.w600,
+                                                    color: Color(0xFF64748B),
+                                                  ),
+                                                ),
+                                              ],
+                                            ),
+                                          ),
+                                          const Icon(Icons.arrow_forward_ios_rounded, size: 12, color: Color(0xFF94A3B8)),
+                                        ],
+                                      ),
+                                    ),
+                                  );
+                                }),
+                              ],
+                            ),
+                          ),
+                        ],
                         const SizedBox(height: 14),
 
                         TextField(

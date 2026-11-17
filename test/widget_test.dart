@@ -336,5 +336,76 @@ void main() {
       // Verify "TOOK NEXT DAY (+1)" button is available on taken cards
       expect(find.text('TOOK NEXT DAY (+1)'), findsWidgets);
     });
+
+    testWidgets('Live suggestive typing displays real-time matching suggestions and autofills correctly on tap', (WidgetTester tester) async {
+      await tester.binding.setSurfaceSize(const Size(800, 1200));
+      addTearDown(() async => await tester.binding.setSurfaceSize(null));
+
+      await tester.pumpWidget(const MedRemindApp(showOnboarding: false));
+
+      // Wait for SQLite database initialization
+      for (int i = 0; i < 15; i++) {
+        await tester.runAsync(() => Future.delayed(const Duration(milliseconds: 100)));
+        await tester.pump();
+        if (find.byType(CircularProgressIndicator).evaluate().isEmpty) {
+          break;
+        }
+      }
+
+      // Open Add Medication Dialog
+      expect(find.byType(FloatingActionButton), findsOneWidget);
+      await tester.tap(find.byType(FloatingActionButton));
+      await tester.pumpAndSettle();
+      expect(find.byType(Dialog), findsOneWidget);
+
+      final nameField = find.widgetWithText(TextField, 'Medication Name (e.g. Painkillers, Cetirizine, Amlodipine)');
+      expect(nameField, findsOneWidget);
+
+      // 1. Type partial query "amlo"
+      await tester.enterText(nameField, 'amlo');
+      await tester.pumpAndSettle();
+
+      // Suggestions should appear
+      expect(find.text('Medication Suggestions (Tap to choose):'), findsOneWidget);
+      expect(find.text('Amlodipine (Norvasc)'), findsWidgets);
+
+      // 2. Tap Amlodipine suggestion to autofill
+      final amloSuggestion = find.byKey(const Key('live_suggestion_Amlodipine (Norvasc)'));
+      expect(amloSuggestion, findsOneWidget);
+      await tester.tap(amloSuggestion);
+      await tester.pumpAndSettle();
+
+      // Suggestion box should disappear after selection
+      expect(find.text('Medication Suggestions (Tap to choose):'), findsNothing);
+
+      // Fields should be autofilled
+      expect(tester.widget<TextField>(nameField).controller!.text, 'Amlodipine (Norvasc)');
+      final dosageField = find.widgetWithText(TextField, 'Dosage (e.g. 1 Tablet, 500mg)');
+      expect(tester.widget<TextField>(dosageField).controller!.text, '5 mg');
+
+      // 3. Test High-Alert drug suggestive typing: "ins"
+      await tester.enterText(nameField, 'ins');
+      await tester.pumpAndSettle();
+
+      // Suggestions should appear for insulin
+      expect(find.text('Medication Suggestions (Tap to choose):'), findsOneWidget);
+      expect(find.text('HIGH-ALERT'), findsWidgets);
+
+      // Tap Insulin Glargine suggestion
+      final insulinSuggestion = find.byKey(const Key('live_suggestion_Insulin Glargine (Lantus)'));
+      expect(insulinSuggestion, findsOneWidget);
+      await tester.tap(insulinSuggestion);
+      await tester.pumpAndSettle();
+
+      // Suggestions should disappear and high-risk warning & dosage guide should be populated
+      expect(find.text('Medication Suggestions (Tap to choose):'), findsNothing);
+      final injectionDosageField = find.widgetWithText(TextField, 'Dosage (e.g. 10 Units, 0.25 mg)');
+      expect(tester.widget<TextField>(injectionDosageField).controller!.text, '10 Units');
+      expect(find.textContaining('CRITICAL HYPOGLYCEMIA RISK'), findsOneWidget);
+
+      // Close dialog
+      await tester.tap(find.byTooltip('Close'));
+      await tester.pumpAndSettle();
+    });
   });
 }

@@ -550,3 +550,249 @@ MedicineValidationResult validateMedicineName(String input) {
     errorMessage: '"$trimmed" is not recognized as a medicine or pharmaceutical product. Please enter a recognized medication name (e.g., Amlodipine, Benadryl, Insulin, Inhaler, Eye Drops).',
   );
 }
+
+/// Represents a structured medicine suggestion for real-time live predictive typing.
+class MedicineSuggestion {
+  final String name;
+  final String category; // 'Tablet', 'Inhaler', 'Skin Patch', 'Injection', 'Liquid Drops'
+  final String? defaultDosage;
+  final String? defaultInstructions;
+  final bool isHighRisk;
+  final String? emergencySafetyInfo;
+  final String? defaultSchedule;
+  final String? subtitle;
+
+  const MedicineSuggestion({
+    required this.name,
+    this.category = 'Tablet',
+    this.defaultDosage,
+    this.defaultInstructions,
+    this.isHighRisk = false,
+    this.emergencySafetyInfo,
+    this.defaultSchedule,
+    this.subtitle,
+  });
+}
+
+/// Supplementary clinical medication library providing suggestions for common OTC and Rx drugs.
+const List<MedicineSuggestion> _extendedMedicineLibrary = [
+  MedicineSuggestion(
+    name: 'Aspirin Low-Dose (81mg)',
+    category: 'Tablet',
+    defaultDosage: '81 mg',
+    defaultInstructions: 'Take once daily with food. Cardiovascular protection.',
+    subtitle: 'Cardiovascular / Antiplatelet',
+    defaultSchedule: 'Every 1 Day (08:00 AM)',
+  ),
+  MedicineSuggestion(
+    name: 'Ibuprofen (Advil / Motrin 400mg)',
+    category: 'Tablet',
+    defaultDosage: '400 mg',
+    defaultInstructions: 'Take with food or milk to prevent stomach irritation.',
+    subtitle: 'NSAID / Pain & Inflammation',
+    defaultSchedule: 'Every 6 Hours',
+  ),
+  MedicineSuggestion(
+    name: 'Tylenol (Acetaminophen 500mg)',
+    category: 'Tablet',
+    defaultDosage: '500 mg',
+    defaultInstructions: 'Take every 4-6 hours. Do not exceed 4,000 mg in 24 hours.',
+    subtitle: 'Analgesic / Fever Reducer',
+    defaultSchedule: 'Every 6 Hours',
+  ),
+  MedicineSuggestion(
+    name: 'Amoxicillin (500mg)',
+    category: 'Tablet',
+    defaultDosage: '500 mg',
+    defaultInstructions: 'Take every 8 hours with water until course is completed.',
+    subtitle: 'Antibiotic / Penicillin',
+    defaultSchedule: 'Every 8 Hours',
+  ),
+  MedicineSuggestion(
+    name: 'Azithromycin (Z-Pak 250mg)',
+    category: 'Tablet',
+    defaultDosage: '250 mg',
+    defaultInstructions: 'Take 2 tablets on day 1, then 1 tablet daily for 4 days.',
+    subtitle: 'Antibiotic / Macrolide',
+    defaultSchedule: 'Every 1 Day (08:00 AM)',
+  ),
+  MedicineSuggestion(
+    name: 'Ciprofloxacin (Cipro 500mg)',
+    category: 'Tablet',
+    defaultDosage: '500 mg',
+    defaultInstructions: 'Take every 12 hours with plenty of fluids.',
+    subtitle: 'Antibiotic / Fluoroquinolone',
+    defaultSchedule: 'Every 12 Hours',
+  ),
+  MedicineSuggestion(
+    name: 'Cephalexin (Keflex 500mg)',
+    category: 'Tablet',
+    defaultDosage: '500 mg',
+    defaultInstructions: 'Take every 6 hours with or without meals.',
+    subtitle: 'Antibiotic / Cephalosporin',
+    defaultSchedule: 'Every 6 Hours',
+  ),
+  MedicineSuggestion(
+    name: 'Doxycycline (100mg)',
+    category: 'Tablet',
+    defaultDosage: '100 mg',
+    defaultInstructions: 'Take with a full glass of water. Do not lie down for 30 minutes.',
+    subtitle: 'Antibiotic / Tetracycline',
+    defaultSchedule: 'Every 12 Hours',
+  ),
+  MedicineSuggestion(
+    name: 'Gabapentin (Neurontin 300mg)',
+    category: 'Tablet',
+    defaultDosage: '300 mg',
+    defaultInstructions: 'Take with water as prescribed for nerve pain.',
+    subtitle: 'Neuropathic Pain / Anticonvulsant',
+    defaultSchedule: 'Every 8 Hours',
+  ),
+  MedicineSuggestion(
+    name: 'Lisinopril (Zestril 10mg)',
+    category: 'Tablet',
+    defaultDosage: '10 mg',
+    defaultInstructions: 'Take once daily in morning. Report persistent dry cough.',
+    subtitle: 'ACE Inhibitor / Blood Pressure',
+    defaultSchedule: 'Every 1 Day (08:00 AM)',
+  ),
+  MedicineSuggestion(
+    name: 'Metoprolol (Lopressor 50mg)',
+    category: 'Tablet',
+    defaultDosage: '50 mg',
+    defaultInstructions: 'Take with or immediately following a meal.',
+    subtitle: 'Beta-Blocker / Heart Rate',
+    defaultSchedule: 'Every 1 Day (08:00 AM)',
+  ),
+  MedicineSuggestion(
+    name: 'Omeprazole (Prilosec 20mg)',
+    category: 'Tablet',
+    defaultDosage: '20 mg',
+    defaultInstructions: 'Take 30-60 minutes before breakfast with water.',
+    subtitle: 'Proton Pump Inhibitor / Acid Reflux',
+    defaultSchedule: 'Every 1 Day (07:30 AM)',
+  ),
+  MedicineSuggestion(
+    name: 'Pantoprazole (Protonix 40mg)',
+    category: 'Tablet',
+    defaultDosage: '40 mg',
+    defaultInstructions: 'Take once daily before breakfast.',
+    subtitle: 'PPI / Gastrointestinal',
+    defaultSchedule: 'Every 1 Day (07:30 AM)',
+  ),
+  MedicineSuggestion(
+    name: 'Simvastatin (Zocor 20mg)',
+    category: 'Tablet',
+    defaultDosage: '20 mg',
+    defaultInstructions: 'Take once daily in evening at bedtime.',
+    subtitle: 'Statin / Cholesterol',
+    defaultSchedule: 'Every 1 Day (08:00 PM)',
+  ),
+  MedicineSuggestion(
+    name: 'Rosuvastatin (Crestor 10mg)',
+    category: 'Tablet',
+    defaultDosage: '10 mg',
+    defaultInstructions: 'Take once daily at any time of day with or without food.',
+    subtitle: 'Statin / Cholesterol',
+    defaultSchedule: 'Every 1 Day (08:00 AM)',
+  ),
+  MedicineSuggestion(
+    name: 'Hydrochlorothiazide (HCTZ 25mg)',
+    category: 'Tablet',
+    defaultDosage: '25 mg',
+    defaultInstructions: 'Take once daily in the morning to prevent nighttime urination.',
+    subtitle: 'Thiazide Diuretic / Blood Pressure',
+    defaultSchedule: 'Every 1 Day (08:00 AM)',
+  ),
+  MedicineSuggestion(
+    name: 'Furosemide (Lasix 20mg)',
+    category: 'Tablet',
+    defaultDosage: '20 mg',
+    defaultInstructions: 'Take in the morning with water. Monitor fluid intake.',
+    subtitle: 'Loop Diuretic / Edema',
+    defaultSchedule: 'Every 1 Day (08:00 AM)',
+  ),
+  MedicineSuggestion(
+    name: 'Prednisone (Deltasone 10mg)',
+    category: 'Tablet',
+    defaultDosage: '10 mg',
+    defaultInstructions: 'Take with food or breakfast in the morning.',
+    subtitle: 'Corticosteroid / Anti-inflammatory',
+    defaultSchedule: 'Every 1 Day (08:00 AM)',
+  ),
+  MedicineSuggestion(
+    name: 'Loratadine (Claritin 10mg)',
+    category: 'Tablet',
+    defaultDosage: '10 mg',
+    defaultInstructions: 'Take once daily with water. Non-drowsy allergy relief.',
+    subtitle: 'Antihistamine / Allergy',
+    defaultSchedule: 'Every 1 Day (08:00 AM)',
+  ),
+  MedicineSuggestion(
+    name: 'Fexofenadine (Allegra 180mg)',
+    category: 'Tablet',
+    defaultDosage: '180 mg',
+    defaultInstructions: 'Take once daily with water. Avoid fruit juices.',
+    subtitle: 'Antihistamine / Allergy',
+    defaultSchedule: 'Every 1 Day (08:00 AM)',
+  ),
+  MedicineSuggestion(
+    name: 'EpiPen (Epinephrine 0.3mg)',
+    category: 'Injection',
+    defaultDosage: '0.3 mg',
+    defaultInstructions: 'Inject into outer thigh during acute anaphylaxis. Call 911 immediately.',
+    subtitle: 'Emergency Auto-Injector / Anaphylaxis',
+    defaultSchedule: 'Every 1 Day (08:00 AM)',
+  ),
+];
+
+/// Returns live, real-time predictive medicine suggestions as the user types.
+/// Prioritizes exact prefix matches, followed by substring matches across name and therapeutic class.
+List<MedicineSuggestion> getLiveMedicineSuggestions(String rawQuery, {int limit = 6}) {
+  final query = rawQuery.trim().toLowerCase();
+  if (query.isEmpty) return const [];
+
+  final List<MedicineSuggestion> prefixMatches = [];
+  final List<MedicineSuggestion> containsMatches = [];
+  final Set<String> seen = {};
+
+  void addIfMatches(MedicineSuggestion s) {
+    final lowerName = s.name.toLowerCase();
+    if (seen.contains(lowerName)) return;
+
+    if (lowerName.startsWith(query)) {
+      seen.add(lowerName);
+      prefixMatches.add(s);
+    } else if (lowerName.contains(query) || (s.subtitle != null && s.subtitle!.toLowerCase().contains(query))) {
+      seen.add(lowerName);
+      containsMatches.add(s);
+    }
+  }
+
+  // 1. Search common maintenance presets first
+  for (final preset in commonMaintenanceMedications) {
+    addIfMatches(
+      MedicineSuggestion(
+        name: preset.name,
+        category: preset.category,
+        defaultDosage: preset.defaultDosage,
+        defaultInstructions: preset.defaultInstructions,
+        isHighRisk: preset.isHighRisk,
+        emergencySafetyInfo: preset.emergencySafetyInfo,
+        defaultSchedule: preset.defaultSchedule,
+        subtitle: preset.therapeuticClass,
+      ),
+    );
+  }
+
+  // 2. Search extended clinical library
+  for (final extra in _extendedMedicineLibrary) {
+    addIfMatches(extra);
+  }
+
+  final combined = [...prefixMatches, ...containsMatches];
+  if (combined.length > limit) {
+    return combined.sublist(0, limit);
+  }
+  return combined;
+}
