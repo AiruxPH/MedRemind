@@ -270,7 +270,7 @@ void main() {
         findsNothing,
       );
 
-      // Alter to another high-risk medication (Insulin) to verify it reappears with specific warning
+      // Alter to another high-risk medication (Insulin) to verify it reappears with specific warning and dosage guide
       await tester.enterText(nameField, 'Insulin');
       await tester.pumpAndSettle();
 
@@ -282,6 +282,59 @@ void main() {
         find.descendant(of: find.byType(Dialog), matching: find.textContaining('CRITICAL HYPOGLYCEMIA RISK')),
         findsOneWidget,
       );
+      expect(
+        find.descendant(of: find.byType(Dialog), matching: find.textContaining('HIGH-RISK DOSAGE & SAFETY GUIDE')),
+        findsOneWidget,
+      );
+
+      // Verify delivery form options exist (Inhalers, Skin patches, Injections, Liquid Drops)
+      expect(find.text('Inhaler'), findsWidgets);
+      expect(find.text('Skin Patch'), findsWidgets);
+      expect(find.text('Injection'), findsWidgets);
+      expect(find.text('Liquid Drops'), findsWidgets);
+
+      // Verify "Every 1 Day" schedule option exists
+      expect(find.text('Every 1 Day'), findsOneWidget);
+
+      // Verify non-medicine rejection
+      await tester.enterText(nameField, 'Pizza');
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('SAVE TO LIST'));
+      await tester.pumpAndSettle();
+
+      // Alert dialog for non-medicine must appear
+      expect(find.text('Not a Medicine'), findsOneWidget);
+      expect(find.textContaining('is not recognized as a medicine'), findsOneWidget);
+
+      // Dismiss non-medicine alert
+      await tester.tap(find.text('OK, EDIT NAME'));
+      await tester.pumpAndSettle();
+
+      // Now enter valid daily medicine (Benadryl) and save
+      await tester.enterText(nameField, 'Benadryl');
+      await tester.pumpAndSettle();
+
+      await tester.ensureVisible(find.text('SAVE TO LIST'));
+      await tester.tap(find.text('SAVE TO LIST'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 300));
+
+      for (int i = 0; i < 15; i++) {
+        await tester.runAsync(() => Future.delayed(const Duration(milliseconds: 100)));
+        await tester.pump();
+        if (find.byType(CircularProgressIndicator).evaluate().isEmpty) {
+          break;
+        }
+      }
+      await tester.pumpAndSettle();
+
+      // Verify dialog dismissed and Benadryl added
+      expect(find.byType(Dialog), findsNothing);
+      expect(find.textContaining('Benadryl'), findsWidgets);
+
+      // Verify "TOOK NEXT DAY (+1)" button is available on taken cards
+      expect(find.text('TOOK NEXT DAY (+1)'), findsWidgets);
     });
   });
 }

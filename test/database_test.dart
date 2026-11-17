@@ -167,14 +167,14 @@ void main() {
       expect(incremented, 9);
       expect(await dbHelper.getHydrationGlasses(), 9);
 
-      // Test reminder settings
+      // Test reminder settings (Default turned off)
       final defaultSettings = await dbHelper.getHydrationReminderSettings();
-      expect(defaultSettings['enabled'], isTrue);
+      expect(defaultSettings['enabled'], isFalse);
       expect(defaultSettings['intervalHours'], 2);
 
-      await dbHelper.setHydrationReminderSettings(enabled: false, intervalHours: 3);
+      await dbHelper.setHydrationReminderSettings(enabled: true, intervalHours: 3);
       final updatedSettings = await dbHelper.getHydrationReminderSettings();
-      expect(updatedSettings['enabled'], isFalse);
+      expect(updatedSettings['enabled'], isTrue);
       expect(updatedSettings['intervalHours'], 3);
     });
 

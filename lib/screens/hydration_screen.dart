@@ -20,8 +20,8 @@ class _HydrationScreenState extends State<HydrationScreen> {
   int _glassesDrunk = 0;
   bool _isLoading = true;
 
-  // Hydration Reminder Settings
-  bool _remindersEnabled = true;
+  // Hydration Reminder Settings (Default turned off)
+  bool _remindersEnabled = false;
   int _intervalHours = 2;
 
   @override

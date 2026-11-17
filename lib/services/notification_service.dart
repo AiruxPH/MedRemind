@@ -262,6 +262,12 @@ class NotificationService {
           cancelNotification: true,
         ),
         const AndroidNotificationAction(
+          'action_next_day',
+          'TOOK NEXT DAY (+1)',
+          showsUserInterface: false,
+          cancelNotification: true,
+        ),
+        const AndroidNotificationAction(
           'action_snooze',
           'SNOOZE (10m)',
           showsUserInterface: false,
@@ -355,6 +361,19 @@ class NotificationService {
             scheduledTime: med.scheduledTime,
           ),
         );
+      } else if (actionId == 'action_next_day') {
+        // Log next day dose adherence
+        await DatabaseHelper.instance.insertAdherenceLog(
+          AdherenceLog(
+            medicationId: med.id,
+            medicationName: med.name,
+            action: 'taken_next_day',
+            timestamp: now,
+            scheduledTime: med.scheduledTime,
+          ),
+        );
+        // Reschedule next regular alarm for tomorrow
+        await scheduleMedicationAlarm(med);
       } else if (actionId == 'action_snooze') {
         // Snooze by 10 minutes
         await snoozeMedication(med, minutes: 10);
@@ -755,12 +774,25 @@ class NotificationService {
     return scheduledDate;
   }
 
-  /// Parses diverse time string formats (e.g., "08:00 AM", "8:30 PM", "14:00") into [TimeOfDay].
+  /// Parses diverse time string formats (e.g., "08:00 AM", "8:30 PM", "Every 1 Day (08:00 AM)") into [TimeOfDay].
   TimeOfDay _parseTimeString(String timeStr) {
     try {
       final clean = timeStr.trim().toUpperCase();
       final isPM = clean.contains('PM');
       final isAM = clean.contains('AM');
+
+      // Use regex to locate exact clock time HH:mm even inside "Every 1 Day (08:00 AM)"
+      final match = RegExp(r'(\d{1,2}):(\d{2})').firstMatch(clean);
+      if (match != null) {
+        int hour = int.parse(match.group(1)!);
+        int minute = int.parse(match.group(2)!);
+        if (isPM && hour < 12) {
+          hour += 12;
+        } else if (isAM && hour == 12) {
+          hour = 0;
+        }
+        return TimeOfDay(hour: hour, minute: minute);
+      }
 
       // Strip letters and keep digits & colon
       final digitsAndColon = clean.replaceAll(RegExp(r'[^0-9:]'), '');

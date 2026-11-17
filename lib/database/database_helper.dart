@@ -401,7 +401,7 @@ class DatabaseHelper {
     final List<Map<String, dynamic>> maps = await db.query(tableAppSettings);
     final settingsMap = {for (var row in maps) row[columnSettingKey] as String: row[columnSettingValue] as String};
 
-    final bool enabled = (settingsMap['hydration_reminders_enabled'] ?? 'true') == 'true';
+    final bool enabled = (settingsMap['hydration_reminders_enabled'] ?? 'false') == 'true';
     final int intervalHours = int.tryParse(settingsMap['hydration_reminder_interval'] ?? '2') ?? 2;
     final int startHour = int.tryParse(settingsMap['hydration_window_start'] ?? '8') ?? 8;
     final int endHour = int.tryParse(settingsMap['hydration_window_end'] ?? '20') ?? 20;

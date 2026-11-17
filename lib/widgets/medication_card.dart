@@ -15,6 +15,7 @@ import '../models/medication.dart';
 class MedicationCard extends StatelessWidget {
   final Medication medication;
   final VoidCallback onToggleTaken;
+  final VoidCallback? onTookNextDay;
   final VoidCallback? onSnooze;
   final VoidCallback? onSkip;
   final VoidCallback? onTapDetails;
@@ -23,10 +24,29 @@ class MedicationCard extends StatelessWidget {
     super.key,
     required this.medication,
     required this.onToggleTaken,
+    this.onTookNextDay,
     this.onSnooze,
     this.onSkip,
     this.onTapDetails,
   });
+
+  (IconData, String) _getMedicineTypeInfo(Medication med) {
+    final cat = med.category.toLowerCase();
+    final combined = '${med.name} ${med.dosage} ${med.instructions} $cat'.toLowerCase();
+    if (cat.contains('injection') || combined.contains('injection') || combined.contains('insulin') || combined.contains('unit')) {
+      return (Icons.vaccines_rounded, 'Injection');
+    }
+    if (cat.contains('inhaler') || combined.contains('inhaler') || combined.contains('puff')) {
+      return (Icons.air_rounded, 'Inhaler');
+    }
+    if (cat.contains('patch') || combined.contains('patch')) {
+      return (Icons.healing_rounded, 'Skin Patch');
+    }
+    if (cat.contains('drop') || combined.contains('drop') || combined.contains('drops')) {
+      return (Icons.water_drop_rounded, 'Liquid Drops');
+    }
+    return (Icons.medication_rounded, 'Tablet');
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -35,6 +55,7 @@ class MedicationCard extends StatelessWidget {
             medication.emergencySafetyInfo!.trim().isNotEmpty);
     final isHighRisk = hasEmergencyWarning;
     final isTaken = medication.isTaken;
+    final (medicineIcon, medicineTypeName) = _getMedicineTypeInfo(medication);
 
     // Responsive border color: Alert Crimson Red for emergency safety warnings
     final Color borderColor = hasEmergencyWarning
@@ -84,7 +105,7 @@ class MedicationCard extends StatelessWidget {
                         ),
                       ),
                       child: Icon(
-                        isTaken ? Icons.check_circle_rounded : Icons.medication_rounded,
+                        isTaken ? Icons.check_circle_rounded : medicineIcon,
                         size: 20,
                         color: isHighRisk
                             ? const Color(0xFFDC2626)
@@ -93,7 +114,7 @@ class MedicationCard extends StatelessWidget {
                     ),
                     const SizedBox(width: 10),
 
-                    // Medication Name (Responsive font sizing, preventing awkward line wrapping)
+                    // Medication Name & Delivery Type Badge (Responsive font sizing)
                     Expanded(
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
@@ -111,14 +132,44 @@ class MedicationCard extends StatelessWidget {
                             maxLines: 2,
                             overflow: TextOverflow.ellipsis,
                           ),
-                          const SizedBox(height: 2),
-                          Text(
-                            medication.dosage,
-                            style: const TextStyle(
-                              fontSize: 14,
-                              fontWeight: FontWeight.w800,
-                              color: Color(0xFF0284C7),
-                            ),
+                          const SizedBox(height: 3),
+                          Wrap(
+                            crossAxisAlignment: WrapCrossAlignment.center,
+                            spacing: 6,
+                            runSpacing: 4,
+                            children: [
+                              Container(
+                                padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1.5),
+                                decoration: BoxDecoration(
+                                  color: const Color(0xFFF1F5F9),
+                                  borderRadius: BorderRadius.circular(4),
+                                  border: Border.all(color: const Color(0xFFCBD5E1), width: 1),
+                                ),
+                                child: Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    Icon(medicineIcon, size: 11, color: const Color(0xFF475569)),
+                                    const SizedBox(width: 3),
+                                    Text(
+                                      medicineTypeName.toUpperCase(),
+                                      style: const TextStyle(
+                                        fontSize: 9.5,
+                                        fontWeight: FontWeight.w800,
+                                        color: Color(0xFF475569),
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                              Text(
+                                medication.dosage,
+                                style: const TextStyle(
+                                  fontSize: 13.5,
+                                  fontWeight: FontWeight.w800,
+                                  color: Color(0xFF0284C7),
+                                ),
+                              ),
+                            ],
                           ),
                         ],
                       ),
@@ -126,7 +177,7 @@ class MedicationCard extends StatelessWidget {
 
                     const SizedBox(width: 8),
 
-                    // Primary Direct Check Action Button (Compact and clean)
+                    // Primary Direct Check Action Button + Next Day Option
                     _buildPrimaryCheckButton(context, isTaken),
                   ],
                 ),
@@ -274,46 +325,83 @@ class MedicationCard extends StatelessWidget {
     );
   }
 
-  /// Compact, senior-friendly 'Mark Taken' button placed directly on the right side of the card
+  /// Compact, senior-friendly 'Mark Taken' button + 'Took Next Day' button placed on right side of card
   Widget _buildPrimaryCheckButton(BuildContext context, bool isTaken) {
-    return SizedBox(
-      height: 44,
-      child: ElevatedButton(
-        onPressed: onToggleTaken,
-        style: ElevatedButton.styleFrom(
-          backgroundColor: isTaken ? const Color(0xFF15803D) : const Color(0xFF0F172A),
-          foregroundColor: Colors.white,
-          elevation: isTaken ? 0 : 2,
-          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(10),
-            side: BorderSide(
-              color: isTaken ? const Color(0xFF166534) : const Color(0xFF0F172A),
-              width: 1.8,
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.end,
+      children: [
+        SizedBox(
+          height: 38,
+          child: ElevatedButton(
+            onPressed: onToggleTaken,
+            style: ElevatedButton.styleFrom(
+              backgroundColor: isTaken ? const Color(0xFF15803D) : const Color(0xFF0F172A),
+              foregroundColor: Colors.white,
+              elevation: isTaken ? 0 : 2,
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(10),
+                side: BorderSide(
+                  color: isTaken ? const Color(0xFF166534) : const Color(0xFF0F172A),
+                  width: 1.8,
+                ),
+              ),
+            ),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                Icon(
+                  isTaken ? Icons.check_circle_rounded : Icons.radio_button_unchecked_rounded,
+                  size: 18,
+                  color: isTaken ? Colors.white : const Color(0xFF38BDF8),
+                ),
+                const SizedBox(width: 6),
+                Text(
+                  isTaken ? 'TAKEN' : 'MARK TAKEN',
+                  style: const TextStyle(
+                    fontSize: 11.5,
+                    fontWeight: FontWeight.w900,
+                    letterSpacing: 0.3,
+                  ),
+                ),
+              ],
             ),
           ),
         ),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            Icon(
-              isTaken ? Icons.check_circle_rounded : Icons.radio_button_unchecked_rounded,
-              size: 18,
-              color: isTaken ? Colors.white : const Color(0xFF38BDF8),
-            ),
-            const SizedBox(width: 6),
-            Text(
-              isTaken ? 'TAKEN' : 'MARK TAKEN',
-              style: const TextStyle(
-                fontSize: 11.5,
-                fontWeight: FontWeight.w900,
-                letterSpacing: 0.3,
+        if (isTaken && onTookNextDay != null) ...[
+          const SizedBox(height: 6),
+          InkWell(
+            onTap: onTookNextDay,
+            borderRadius: BorderRadius.circular(6),
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4.5),
+              decoration: BoxDecoration(
+                color: const Color(0xFF0284C7),
+                borderRadius: BorderRadius.circular(6),
+                border: Border.all(color: const Color(0xFF0369A1), width: 1.2),
+              ),
+              child: const Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(Icons.event_available_rounded, size: 13, color: Colors.white),
+                  SizedBox(width: 4),
+                  Text(
+                    'TOOK NEXT DAY (+1)',
+                    style: TextStyle(
+                      fontSize: 9.5,
+                      fontWeight: FontWeight.w900,
+                      color: Colors.white,
+                      letterSpacing: 0.2,
+                    ),
+                  ),
+                ],
               ),
             ),
-          ],
-        ),
-      ),
+          ),
+        ],
+      ],
     );
   }
 
