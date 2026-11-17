@@ -247,6 +247,41 @@ void main() {
         find.descendant(of: find.byType(Dialog), matching: find.textContaining('DO NOT EXCEED 1 TABLET')),
         findsOneWidget,
       );
+
+      // Now clear the medication name to verify the warning automatically disappears
+      await tester.enterText(nameField, '');
+      await tester.pumpAndSettle();
+
+      expect(
+        find.textContaining('HIGH-RISK DRUG: Emergency overdose safety warning automatically populated.'),
+        findsNothing,
+      );
+      expect(
+        find.descendant(of: find.byType(Dialog), matching: find.textContaining('DO NOT EXCEED 1 TABLET')),
+        findsNothing,
+      );
+
+      // Type a non-high-risk medication to verify warning remains absent
+      await tester.enterText(nameField, 'Amlodipine');
+      await tester.pumpAndSettle();
+
+      expect(
+        find.textContaining('HIGH-RISK DRUG: Emergency overdose safety warning automatically populated.'),
+        findsNothing,
+      );
+
+      // Alter to another high-risk medication (Insulin) to verify it reappears with specific warning
+      await tester.enterText(nameField, 'Insulin');
+      await tester.pumpAndSettle();
+
+      expect(
+        find.textContaining('HIGH-RISK DRUG: Emergency overdose safety warning automatically populated.'),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(of: find.byType(Dialog), matching: find.textContaining('CRITICAL HYPOGLYCEMIA RISK')),
+        findsOneWidget,
+      );
     });
   });
 }

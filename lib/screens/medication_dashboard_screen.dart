@@ -581,18 +581,18 @@ class _MedicationDashboardScreenState extends State<MedicationDashboardScreen> {
                 ? 'Every $selectedIntervalHours Hours'
                 : formatClockTime(selectedSpecificTime);
 
-            final isHighRiskDetected = emergencySafetyInfoController.text.trim().isNotEmpty ||
+            final isHighRiskDetected =
                 detectEmergencySafetyWarning(nameController.text.trim()) != null;
 
             void onDrugNameChanged(String val) {
               final autoWarning = detectEmergencySafetyWarning(val);
-              if (autoWarning != null && autoWarning.isNotEmpty) {
-                setModalState(() {
+              setModalState(() {
+                if (autoWarning != null && autoWarning.isNotEmpty) {
                   emergencySafetyInfoController.text = autoWarning;
-                });
-              } else {
-                setModalState(() {});
-              }
+                } else {
+                  emergencySafetyInfoController.clear();
+                }
+              });
             }
 
             return Dialog(
