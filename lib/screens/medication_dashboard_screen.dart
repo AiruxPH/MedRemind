@@ -680,40 +680,6 @@ class _MedicationDashboardScreenState extends State<MedicationDashboardScreen> {
               });
             }
 
-            void selectSuggestion(MedicineSuggestion suggestion) {
-              setModalState(() {
-                isSuggestionSelected = true;
-                liveSuggestions = [];
-                nameController.text = suggestion.name;
-                dosageController.text = suggestion.defaultDosage;
-                instructionController.text = suggestion.defaultInstructions;
-                selectedMedicineType = suggestion.category;
-                if (suggestion.emergencySafetyInfo != null &&
-                    suggestion.emergencySafetyInfo!.isNotEmpty) {
-                  emergencySafetyInfoController.text = suggestion.emergencySafetyInfo!;
-                } else {
-                  final autoWarning = detectEmergencySafetyWarning(suggestion.name);
-                  if (autoWarning != null && autoWarning.isNotEmpty) {
-                    emergencySafetyInfoController.text = autoWarning;
-                  } else {
-                    emergencySafetyInfoController.clear();
-                  }
-                }
-
-                if (suggestion.defaultSchedule.startsWith('Every 1 Day')) {
-                  scheduleType = 'daily';
-                } else if (suggestion.defaultSchedule.startsWith('Every')) {
-                  scheduleType = 'interval';
-                  final match = RegExp(r'(\d+)').firstMatch(suggestion.defaultSchedule);
-                  if (match != null) {
-                    selectedIntervalHours = int.parse(match.group(1)!);
-                  }
-                } else {
-                  scheduleType = 'time';
-                }
-              });
-            }
-
             return Dialog(
               backgroundColor: Colors.white,
               insetPadding: const EdgeInsets.symmetric(horizontal: 20, vertical: 24),
