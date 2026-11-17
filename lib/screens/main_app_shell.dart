@@ -1,10 +1,16 @@
 import 'package:flutter/material.dart';
 import 'hydration_screen.dart';
 import 'medication_dashboard_screen.dart';
+import 'todays_progress_screen.dart';
 
 /// Main Application Shell hosting the core tabs of MedRemind.
 /// Provides a balanced, high-contrast, multi-generational navigation interface
 /// via a prominent BottomNavigationBar with large icons and clear text labels.
+///
+/// Tabs:
+/// 1. Medications: Full medication schedule, search, filters, and add options.
+/// 2. Today's Progress: Real-time adherence tracking with "X" (skip/dismiss) option.
+/// 3. Hydration: Daily hydration reminder and water tracker.
 class MainAppShell extends StatefulWidget {
   final int initialTabIndex;
 
@@ -22,13 +28,14 @@ class _MainAppShellState extends State<MainAppShell> {
 
   final List<Widget> _tabs = const [
     MedicationDashboardScreen(),
+    TodaysProgressScreen(),
     HydrationScreen(),
   ];
 
   @override
   void initState() {
     super.initState();
-    _currentIndex = widget.initialTabIndex.clamp(0, 1);
+    _currentIndex = widget.initialTabIndex.clamp(0, 2);
   }
 
   void _onTabTapped(int index) {
@@ -93,6 +100,18 @@ class _MainAppShellState extends State<MainAppShell> {
                 ),
                 label: 'Medications',
                 tooltip: 'Medication Schedule & Checklist',
+              ),
+              BottomNavigationBarItem(
+                icon: Padding(
+                  padding: EdgeInsets.only(bottom: 4.0),
+                  child: Icon(Icons.task_alt_rounded),
+                ),
+                activeIcon: Padding(
+                  padding: EdgeInsets.only(bottom: 4.0),
+                  child: Icon(Icons.check_circle_rounded),
+                ),
+                label: "Today's Progress",
+                tooltip: "Today's Progress & Checklist",
               ),
               BottomNavigationBarItem(
                 icon: Padding(

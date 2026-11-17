@@ -1,0 +1,665 @@
+import 'package:flutter/material.dart';
+import '../database/database_helper.dart';
+import '../models/adherence_log.dart';
+import '../models/medication.dart';
+import '../services/notification_service.dart';
+
+/// Screen for Tab 2: "Today's Progress".
+/// Displays an overview of today's medication adherence with live progress statistics,
+/// categorized checklists (Remaining vs Completed vs Skipped), and the ability
+/// to mark doses as taken or "X" them (skip/dismiss for today).
+class TodaysProgressScreen extends StatefulWidget {
+  const TodaysProgressScreen({super.key});
+
+  @override
+  State<TodaysProgressScreen> createState() => _TodaysProgressScreenState();
+}
+
+class _TodaysProgressScreenState extends State<TodaysProgressScreen> {
+  final DatabaseHelper _dbHelper = DatabaseHelper.instance;
+
+  List<Medication> _medications = [];
+  bool _isLoading = true;
+
+  @override
+  void initState() {
+    super.initState();
+    _loadData();
+  }
+
+  Future<void> _loadData() async {
+    setState(() => _isLoading = true);
+    try {
+      final meds = await _dbHelper.getAllMedications();
+
+      if (mounted) {
+        setState(() {
+          _medications = meds;
+          _isLoading = false;
+        });
+      }
+    } catch (_) {
+      if (mounted) {
+        setState(() => _isLoading = false);
+      }
+    }
+  }
+
+  int get _totalCount => _medications.length;
+  int get _takenCount => _medications.where((m) => m.isTaken).length;
+  int get _remainingCount => _medications.where((m) => !m.isTaken).length;
+
+  /// Handles marking dose as taken or untaken
+  Future<void> _handleToggleTaken(Medication med) async {
+    final willBeTaken = !med.isTaken;
+    final updated = med.copyWith(
+      isTaken: willBeTaken,
+      updatedAt: DateTime.now().millisecondsSinceEpoch,
+      isSynced: false,
+    );
+
+    await _dbHelper.updateMedication(updated);
+    final now = DateTime.now().millisecondsSinceEpoch;
+    await _dbHelper.insertAdherenceLog(
+      AdherenceLog(
+        medicationId: med.id,
+        medicationName: med.name,
+        action: willBeTaken ? 'taken' : 'un-taken',
+        timestamp: now,
+        scheduledTime: med.scheduledTime,
+      ),
+    );
+
+    await _loadData();
+
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).hideCurrentSnackBar();
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        behavior: SnackBarBehavior.floating,
+        backgroundColor: willBeTaken ? const Color(0xFF15803D) : const Color(0xFF0F172A),
+        content: Text(
+          willBeTaken ? '✔ ${med.name} marked as taken' : '↩ ${med.name} marked as not taken',
+          style: const TextStyle(fontWeight: FontWeight.bold, color: Colors.white),
+        ),
+        duration: const Duration(seconds: 2),
+      ),
+    );
+  }
+
+  /// Handles "X"-ing a medication (skipping / dismissing for today)
+  Future<void> _handleSkip(Medication med) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(16),
+          side: const BorderSide(color: Color(0xFFDC2626), width: 2),
+        ),
+        title: Row(
+          children: [
+            const Icon(Icons.cancel_outlined, color: Color(0xFFDC2626), size: 26),
+            const SizedBox(width: 8),
+            const Expanded(
+              child: Text(
+                'Skip Dose Today?',
+                style: TextStyle(fontWeight: FontWeight.w900, fontSize: 18),
+              ),
+            ),
+          ],
+        ),
+        content: Text(
+          'Do you want to dismiss / skip ${med.name} (${med.dosage}) for today\'s progress?',
+          style: const TextStyle(fontSize: 14.5, color: Color(0xFF334155), height: 1.3),
+        ),
+        actions: [
+          OutlinedButton(
+            onPressed: () => Navigator.of(ctx).pop(false),
+            style: OutlinedButton.styleFrom(
+              side: const BorderSide(color: Color(0xFF94A3B8), width: 1.5),
+            ),
+            child: const Text('CANCEL', style: TextStyle(fontWeight: FontWeight.bold)),
+          ),
+          ElevatedButton(
+            style: ElevatedButton.styleFrom(
+              backgroundColor: const Color(0xFFDC2626),
+              foregroundColor: Colors.white,
+            ),
+            onPressed: () => Navigator.of(ctx).pop(true),
+            child: const Text('YES, SKIP (X)', style: TextStyle(fontWeight: FontWeight.w900)),
+          ),
+        ],
+      ),
+    );
+
+    if (confirmed != true) return;
+
+    final now = DateTime.now().millisecondsSinceEpoch;
+    await NotificationService.instance.cancelMedicationAlarm(med.id);
+    await _dbHelper.insertAdherenceLog(
+      AdherenceLog(
+        medicationId: med.id,
+        medicationName: med.name,
+        action: 'skipped',
+        timestamp: now,
+        scheduledTime: med.scheduledTime,
+      ),
+    );
+
+    await _loadData();
+
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).hideCurrentSnackBar();
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        behavior: SnackBarBehavior.floating,
+        backgroundColor: const Color(0xFF475569),
+        content: Text(
+          '⏭ ${med.name} dose skipped for today.',
+          style: const TextStyle(fontWeight: FontWeight.bold, color: Colors.white),
+        ),
+        duration: const Duration(seconds: 3),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final progress = _totalCount == 0 ? 0.0 : _takenCount / _totalCount;
+    final remainingMeds = _medications.where((m) => !m.isTaken).toList();
+    final completedMeds = _medications.where((m) => m.isTaken).toList();
+
+    return Scaffold(
+      backgroundColor: const Color(0xFFF1F5F9),
+      appBar: AppBar(
+        backgroundColor: const Color(0xFF0F172A),
+        foregroundColor: Colors.white,
+        elevation: 3,
+        toolbarHeight: 62,
+        title: const Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              "Today's Progress",
+              style: TextStyle(
+                fontSize: 20,
+                fontWeight: FontWeight.w900,
+                letterSpacing: 0.3,
+              ),
+            ),
+            Text(
+              'Daily Adherence & Dosing Checklist',
+              style: TextStyle(
+                fontSize: 12,
+                color: Color(0xFF94A3B8),
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+          ],
+        ),
+        actions: [
+          IconButton(
+            icon: const Icon(Icons.refresh_rounded, color: Colors.white),
+            tooltip: 'Refresh Progress',
+            onPressed: _loadData,
+          ),
+        ],
+      ),
+      body: _isLoading
+          ? const Center(
+              child: CircularProgressIndicator(color: Color(0xFF0F172A)),
+            )
+          : RefreshIndicator(
+              onRefresh: _loadData,
+              child: SingleChildScrollView(
+                physics: const AlwaysScrollableScrollPhysics(),
+                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    // Main Progress Hero Card
+                    _buildHeroProgressCard(progress),
+                    const SizedBox(height: 14),
+
+                    // Quick Stats Row
+                    _buildStatsRow(),
+                    const SizedBox(height: 16),
+
+                    // Section 1: Remaining for Today
+                    _buildSectionHeader(
+                      title: 'REMAINING FOR TODAY',
+                      count: remainingMeds.length,
+                      color: const Color(0xFF0284C7),
+                      icon: Icons.pending_actions_rounded,
+                    ),
+                    const SizedBox(height: 8),
+
+                    if (remainingMeds.isEmpty)
+                      Container(
+                        padding: const EdgeInsets.all(16),
+                        decoration: BoxDecoration(
+                          color: Colors.white,
+                          borderRadius: BorderRadius.circular(12),
+                          border: Border.all(color: const Color(0xFFCBD5E1), width: 1.5),
+                        ),
+                        child: Row(
+                          children: [
+                            const Icon(Icons.stars_rounded, color: Color(0xFF16A34A), size: 28),
+                            const SizedBox(width: 12),
+                            Expanded(
+                              child: Text(
+                                _totalCount == 0
+                                    ? 'No medications scheduled today.'
+                                    : 'Great job! You have completed all scheduled medications today.',
+                                style: const TextStyle(
+                                  fontWeight: FontWeight.w700,
+                                  fontSize: 13.5,
+                                  color: Color(0xFF166534),
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      )
+                    else
+                      ...remainingMeds.map((med) => _buildProgressMedCard(med, isCompleted: false)),
+
+                    const SizedBox(height: 18),
+
+                    // Section 2: Completed Doses
+                    _buildSectionHeader(
+                      title: 'COMPLETED DOSES',
+                      count: completedMeds.length,
+                      color: const Color(0xFF16A34A),
+                      icon: Icons.check_circle_rounded,
+                    ),
+                    const SizedBox(height: 8),
+
+                    if (completedMeds.isEmpty)
+                      Container(
+                        padding: const EdgeInsets.all(16),
+                        decoration: BoxDecoration(
+                          color: Colors.white,
+                          borderRadius: BorderRadius.circular(12),
+                          border: Border.all(color: const Color(0xFFCBD5E1), width: 1.5),
+                        ),
+                        child: const Text(
+                          'No doses taken yet today. Tap "MARK TAKEN" above when you take a medicine.',
+                          style: TextStyle(
+                            fontSize: 13,
+                            color: Color(0xFF64748B),
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                      )
+                    else
+                      ...completedMeds.map((med) => _buildProgressMedCard(med, isCompleted: true)),
+
+                    const SizedBox(height: 40),
+                  ],
+                ),
+              ),
+            ),
+    );
+  }
+
+  Widget _buildHeroProgressCard(double progress) {
+    final percentage = (progress * 100).toInt();
+
+    return Container(
+      padding: const EdgeInsets.all(18),
+      decoration: BoxDecoration(
+        color: const Color(0xFF0F172A),
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: const Color(0xFF334155), width: 2),
+        boxShadow: const [
+          BoxShadow(
+            color: Color(0x1A000000),
+            blurRadius: 10,
+            offset: Offset(0, 4),
+          ),
+        ],
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              const Row(
+                children: [
+                  Icon(Icons.today_rounded, color: Color(0xFF38BDF8), size: 20),
+                  SizedBox(width: 8),
+                  Text(
+                    'DAILY ADHERENCE',
+                    style: TextStyle(
+                      color: Color(0xFF38BDF8),
+                      fontSize: 13,
+                      fontWeight: FontWeight.w900,
+                      letterSpacing: 1.0,
+                    ),
+                  ),
+                ],
+              ),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                decoration: BoxDecoration(
+                  color: percentage == 100 ? const Color(0xFF16A34A) : const Color(0xFF0284C7),
+                  borderRadius: BorderRadius.circular(20),
+                ),
+                child: Text(
+                  '$percentage%',
+                  style: const TextStyle(
+                    color: Colors.white,
+                    fontWeight: FontWeight.w900,
+                    fontSize: 13,
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 14),
+          ClipRRect(
+            borderRadius: BorderRadius.circular(8),
+            child: LinearProgressIndicator(
+              value: progress,
+              minHeight: 14,
+              backgroundColor: const Color(0xFF334155),
+              valueColor: AlwaysStoppedAnimation<Color>(
+                percentage == 100 ? const Color(0xFF22C55E) : const Color(0xFF38BDF8),
+              ),
+            ),
+          ),
+          const SizedBox(height: 12),
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              Text(
+                '$_takenCount of $_totalCount Taken Today',
+                style: const TextStyle(
+                  color: Colors.white,
+                  fontWeight: FontWeight.w800,
+                  fontSize: 14,
+                ),
+              ),
+              Text(
+                '${_totalCount - _takenCount} Remaining',
+                style: const TextStyle(
+                  color: Color(0xFF94A3B8),
+                  fontWeight: FontWeight.w700,
+                  fontSize: 13,
+                ),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildStatsRow() {
+    return Row(
+      children: [
+        Expanded(
+          child: Container(
+            padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 8),
+            decoration: BoxDecoration(
+              color: Colors.white,
+              borderRadius: BorderRadius.circular(12),
+              border: Border.all(color: const Color(0xFFCBD5E1), width: 1.5),
+            ),
+            child: Column(
+              children: [
+                Text(
+                  '$_totalCount',
+                  style: const TextStyle(
+                    fontSize: 22,
+                    fontWeight: FontWeight.w900,
+                    color: Color(0xFF0F172A),
+                  ),
+                ),
+                const SizedBox(height: 2),
+                const Text(
+                  'Scheduled',
+                  style: TextStyle(
+                    fontSize: 11.5,
+                    fontWeight: FontWeight.w700,
+                    color: Color(0xFF64748B),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+        const SizedBox(width: 8),
+        Expanded(
+          child: Container(
+            padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 8),
+            decoration: BoxDecoration(
+              color: const Color(0xFFF0FDF4),
+              borderRadius: BorderRadius.circular(12),
+              border: Border.all(color: const Color(0xFF86EFAC), width: 1.5),
+            ),
+            child: Column(
+              children: [
+                Text(
+                  '$_takenCount',
+                  style: const TextStyle(
+                    fontSize: 22,
+                    fontWeight: FontWeight.w900,
+                    color: Color(0xFF16A34A),
+                  ),
+                ),
+                const SizedBox(height: 2),
+                const Text(
+                  'Completed',
+                  style: TextStyle(
+                    fontSize: 11.5,
+                    fontWeight: FontWeight.w700,
+                    color: Color(0xFF166534),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+        const SizedBox(width: 8),
+        Expanded(
+          child: Container(
+            padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 8),
+            decoration: BoxDecoration(
+              color: const Color(0xFFF8FAFC),
+              borderRadius: BorderRadius.circular(12),
+              border: Border.all(color: const Color(0xFFCBD5E1), width: 1.5),
+            ),
+            child: Column(
+              children: [
+                Text(
+                  '$_remainingCount',
+                  style: const TextStyle(
+                    fontSize: 22,
+                    fontWeight: FontWeight.w900,
+                    color: Color(0xFF0284C7),
+                  ),
+                ),
+                const SizedBox(height: 2),
+                const Text(
+                  'To Take',
+                  style: TextStyle(
+                    fontSize: 11.5,
+                    fontWeight: FontWeight.w700,
+                    color: Color(0xFF0369A1),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildSectionHeader({
+    required String title,
+    required int count,
+    required Color color,
+    required IconData icon,
+  }) {
+    return Row(
+      children: [
+        Icon(icon, size: 18, color: color),
+        const SizedBox(width: 6),
+        Text(
+          title,
+          style: TextStyle(
+            fontSize: 13,
+            fontWeight: FontWeight.w900,
+            color: color,
+            letterSpacing: 0.5,
+          ),
+        ),
+        const SizedBox(width: 6),
+        Container(
+          padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+          decoration: BoxDecoration(
+            color: color.withValues(alpha: 0.12),
+            borderRadius: BorderRadius.circular(10),
+          ),
+          child: Text(
+            '$count',
+            style: TextStyle(
+              fontSize: 11,
+              fontWeight: FontWeight.w900,
+              color: color,
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildProgressMedCard(Medication med, {required bool isCompleted}) {
+    return Container(
+      margin: const EdgeInsets.only(bottom: 8),
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(
+          color: isCompleted
+              ? const Color(0xFF86EFAC)
+              : (med.isHighRisk ? const Color(0xFFFCA5A5) : const Color(0xFFCBD5E1)),
+          width: 1.5,
+        ),
+        boxShadow: const [
+          BoxShadow(
+            color: Color(0x0A000000),
+            blurRadius: 4,
+            offset: Offset(0, 2),
+          ),
+        ],
+      ),
+      child: Row(
+        children: [
+          // Indicator icon
+          Container(
+            padding: const EdgeInsets.all(6),
+            decoration: BoxDecoration(
+              color: isCompleted
+                  ? const Color(0xFFDCFCE7)
+                  : (med.isHighRisk ? const Color(0xFFFEE2E2) : const Color(0xFFF1F5F9)),
+              shape: BoxShape.circle,
+            ),
+            child: Icon(
+              isCompleted ? Icons.check_rounded : Icons.medication_rounded,
+              size: 18,
+              color: isCompleted
+                  ? const Color(0xFF16A34A)
+                  : (med.isHighRisk ? const Color(0xFFDC2626) : const Color(0xFF0F172A)),
+            ),
+          ),
+          const SizedBox(width: 10),
+
+          // Name, dosage, and time
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  med.name,
+                  style: TextStyle(
+                    fontSize: 15,
+                    fontWeight: FontWeight.w800,
+                    color: const Color(0xFF0F172A),
+                    decoration: isCompleted ? TextDecoration.lineThrough : null,
+                  ),
+                ),
+                const SizedBox(height: 2),
+                Row(
+                  children: [
+                    Text(
+                      med.dosage,
+                      style: const TextStyle(
+                        fontSize: 12.5,
+                        fontWeight: FontWeight.w700,
+                        color: Color(0xFF0284C7),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1.5),
+                      decoration: BoxDecoration(
+                        color: const Color(0xFF0F172A),
+                        borderRadius: BorderRadius.circular(4),
+                      ),
+                      child: Text(
+                        med.scheduledTime,
+                        style: const TextStyle(
+                          fontSize: 10.5,
+                          fontWeight: FontWeight.w700,
+                          color: Colors.white,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+
+          const SizedBox(width: 8),
+
+          // Primary Action Button (Mark Taken / Undo)
+          SizedBox(
+            height: 34,
+            child: ElevatedButton(
+              onPressed: () => _handleToggleTaken(med),
+              style: ElevatedButton.styleFrom(
+                backgroundColor: isCompleted ? const Color(0xFF15803D) : const Color(0xFF0F172A),
+                foregroundColor: Colors.white,
+                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 0),
+                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+              ),
+              child: Text(
+                isCompleted ? 'TAKEN ✔' : 'TAKE',
+                style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w900),
+              ),
+            ),
+          ),
+
+          // "X" Option button for today's progress (Skip / Dismiss)
+          const SizedBox(width: 6),
+          IconButton(
+            onPressed: () => _handleSkip(med),
+            icon: const Icon(Icons.close_rounded, size: 20),
+            color: const Color(0xFFDC2626),
+            tooltip: 'X (Skip / Dismiss for Today)',
+            splashRadius: 18,
+            padding: EdgeInsets.zero,
+            constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
+          ),
+        ],
+      ),
+    );
+  }
+}

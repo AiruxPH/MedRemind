@@ -4,7 +4,7 @@ import '../models/medication.dart';
 /// Senior-Friendly Medication Card built strictly on Gestalt Design Principles:
 /// 
 /// 1. LAW OF COMMON REGION: Every medication item is enclosed in its own distinct [Card]
-///    widget with elevated drop shadows, a 3px thick border, and generous internal padding.
+///    widget with elevated drop shadows, a thick border, and generous internal padding.
 /// 
 /// 2. LAW OF PROXIMITY: Pill icon, scheduled time, medication name, and dosage are
 ///    tightly grouped together on the left side of the card, directly adjacent to a massive,
@@ -12,7 +12,10 @@ import '../models/medication.dart';
 /// 
 /// 3. FIGURE-GROUND CONTRAST: Pure black text (#000000) on a pure white Card (#FFFFFF),
 ///    elevated over a light gray canvas background (#F1F5F9) for zero cognitive friction.
-class MedicationCard extends StatelessWidget {
+/// 
+/// 4. COLLAPSIBLE CONTENTS: Prominent high-risk overdose warnings and extended instructions
+///    are collapsable to keep the schedule compact while allowing instant inspection.
+class MedicationCard extends StatefulWidget {
   final Medication medication;
   final VoidCallback onToggleTaken;
   final VoidCallback? onTookNextDay;
@@ -29,6 +32,14 @@ class MedicationCard extends StatelessWidget {
     this.onSkip,
     this.onTapDetails,
   });
+
+  @override
+  State<MedicationCard> createState() => _MedicationCardState();
+}
+
+class _MedicationCardState extends State<MedicationCard> {
+  bool _isWarningExpanded = false;
+  bool _isInstructionsExpanded = false;
 
   (IconData, String) _getMedicineTypeInfo(Medication med) {
     final cat = med.category.toLowerCase();
@@ -50,6 +61,7 @@ class MedicationCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final medication = widget.medication;
     final hasEmergencyWarning = medication.isHighRisk ||
         (medication.emergencySafetyInfo != null &&
             medication.emergencySafetyInfo!.trim().isNotEmpty);
@@ -77,8 +89,8 @@ class MedicationCard extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          // PROMINENT RED OVERDOSE / EMERGENCY SAFETY WARNING BANNER
-          if (hasEmergencyWarning) _buildProminentRedOverdoseBanner(context),
+          // COLLAPSIBLE RED OVERDOSE / EMERGENCY SAFETY WARNING BANNER
+          if (hasEmergencyWarning) _buildCollapsibleRedOverdoseBanner(context),
 
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 14.0, vertical: 12.0),
@@ -245,7 +257,7 @@ class MedicationCard extends StatelessWidget {
                     // Quick Action Buttons: Snooze & Skip
                     if (!isTaken) ...[
                       InkWell(
-                        onTap: onSnooze,
+                        onTap: widget.onSnooze,
                         borderRadius: BorderRadius.circular(6),
                         child: Container(
                           padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
@@ -273,7 +285,7 @@ class MedicationCard extends StatelessWidget {
                       ),
                       const SizedBox(width: 6),
                       InkWell(
-                        onTap: onSkip,
+                        onTap: widget.onSkip,
                         borderRadius: BorderRadius.circular(6),
                         child: Container(
                           padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
@@ -285,10 +297,10 @@ class MedicationCard extends StatelessWidget {
                           child: const Row(
                             mainAxisSize: MainAxisSize.min,
                             children: [
-                              Icon(Icons.skip_next_rounded, size: 14, color: Color(0xFF64748B)),
+                              Icon(Icons.close_rounded, size: 14, color: Color(0xFF64748B)),
                               SizedBox(width: 3),
                               Text(
-                                'Skip',
+                                'Skip (X)',
                                 style: TextStyle(
                                   fontSize: 11,
                                   fontWeight: FontWeight.w800,
@@ -303,18 +315,45 @@ class MedicationCard extends StatelessWidget {
                   ],
                 ),
 
+                // Collapsible instructions
                 if (medication.instructions.isNotEmpty) ...[
                   const SizedBox(height: 6),
-                  Text(
-                    medication.instructions,
-                    style: const TextStyle(
-                      fontSize: 13,
-                      fontWeight: FontWeight.w600,
-                      color: Color(0xFF475569),
-                      height: 1.25,
+                  InkWell(
+                    onTap: () {
+                      setState(() {
+                        _isInstructionsExpanded = !_isInstructionsExpanded;
+                      });
+                    },
+                    borderRadius: BorderRadius.circular(6),
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 2.0),
+                      child: Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Expanded(
+                            child: Text(
+                              medication.instructions,
+                              style: const TextStyle(
+                                fontSize: 13,
+                                fontWeight: FontWeight.w600,
+                                color: Color(0xFF475569),
+                                height: 1.25,
+                              ),
+                              maxLines: _isInstructionsExpanded ? null : 2,
+                              overflow: _isInstructionsExpanded ? TextOverflow.visible : TextOverflow.ellipsis,
+                            ),
+                          ),
+                          if (medication.instructions.length > 50) ...[
+                            const SizedBox(width: 4),
+                            Icon(
+                              _isInstructionsExpanded ? Icons.expand_less_rounded : Icons.expand_more_rounded,
+                              size: 16,
+                              color: const Color(0xFF64748B),
+                            ),
+                          ],
+                        ],
+                      ),
                     ),
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
                   ),
                 ],
               ],
@@ -334,7 +373,7 @@ class MedicationCard extends StatelessWidget {
         SizedBox(
           height: 38,
           child: ElevatedButton(
-            onPressed: onToggleTaken,
+            onPressed: widget.onToggleTaken,
             style: ElevatedButton.styleFrom(
               backgroundColor: isTaken ? const Color(0xFF15803D) : const Color(0xFF0F172A),
               foregroundColor: Colors.white,
@@ -370,10 +409,10 @@ class MedicationCard extends StatelessWidget {
             ),
           ),
         ),
-        if (isTaken && onTookNextDay != null) ...[
+        if (isTaken && widget.onTookNextDay != null) ...[
           const SizedBox(height: 6),
           InkWell(
-            onTap: onTookNextDay,
+            onTap: widget.onTookNextDay,
             borderRadius: BorderRadius.circular(6),
             child: Container(
               padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4.5),
@@ -405,66 +444,106 @@ class MedicationCard extends StatelessWidget {
     );
   }
 
-  /// Prominent, high-contrast Red Overdose Alert Banner (Clean and compact)
-  Widget _buildProminentRedOverdoseBanner(BuildContext context) {
+  /// Collapsible Prominent Red Overdose Alert Banner
+  Widget _buildCollapsibleRedOverdoseBanner(BuildContext context) {
+    final medication = widget.medication;
     final warningText = (medication.emergencySafetyInfo != null &&
             medication.emergencySafetyInfo!.trim().isNotEmpty)
         ? medication.emergencySafetyInfo!
         : medication.overdoseWarning;
 
-    return Container(
-      width: double.infinity,
-      color: const Color(0xFFDC2626), // Vivid Crimson Red
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: const [
-              Icon(
-                Icons.warning_amber_rounded,
-                color: Colors.white,
-                size: 20,
-              ),
-              SizedBox(width: 6),
-              Expanded(
+    return InkWell(
+      onTap: () {
+        setState(() {
+          _isWarningExpanded = !_isWarningExpanded;
+        });
+      },
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 200),
+        width: double.infinity,
+        color: const Color(0xFFDC2626), // Vivid Crimson Red
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                const Icon(
+                  Icons.warning_amber_rounded,
+                  color: Colors.white,
+                  size: 20,
+                ),
+                const SizedBox(width: 6),
+                const Expanded(
+                  child: Text(
+                    'HIGH-RISK • OVERDOSE WARNING',
+                    style: TextStyle(
+                      color: Colors.white,
+                      fontSize: 12,
+                      fontWeight: FontWeight.w900,
+                      letterSpacing: 0.4,
+                    ),
+                  ),
+                ),
+                Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                  decoration: BoxDecoration(
+                    color: Colors.white.withValues(alpha: 0.2),
+                    borderRadius: BorderRadius.circular(4),
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(
+                        _isWarningExpanded ? 'Collapse' : 'Details',
+                        style: const TextStyle(
+                          color: Colors.white,
+                          fontSize: 11,
+                          fontWeight: FontWeight.w800,
+                        ),
+                      ),
+                      const SizedBox(width: 2),
+                      Icon(
+                        _isWarningExpanded
+                            ? Icons.keyboard_arrow_up_rounded
+                            : Icons.keyboard_arrow_down_rounded,
+                        color: Colors.white,
+                        size: 16,
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+            if (_isWarningExpanded) ...[
+              const SizedBox(height: 6),
+              Container(
+                width: double.infinity,
+                padding: const EdgeInsets.all(8),
+                decoration: BoxDecoration(
+                  color: Colors.black.withValues(alpha: 0.25),
+                  borderRadius: BorderRadius.circular(6),
+                ),
                 child: Text(
-                  'HIGH-RISK MEDICATION • OVERDOSE WARNING',
-                  style: TextStyle(
+                  warningText,
+                  style: const TextStyle(
                     color: Colors.white,
                     fontSize: 12,
-                    fontWeight: FontWeight.w900,
-                    letterSpacing: 0.4,
+                    fontWeight: FontWeight.w700,
+                    height: 1.3,
                   ),
                 ),
               ),
             ],
-          ),
-          const SizedBox(height: 4),
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
-            decoration: BoxDecoration(
-              color: Colors.black.withValues(alpha: 0.25),
-              borderRadius: BorderRadius.circular(5),
-            ),
-            child: Text(
-              warningText,
-              style: const TextStyle(
-                color: Colors.white,
-                fontSize: 12,
-                fontWeight: FontWeight.w700,
-                height: 1.25,
-              ),
-            ),
-          ),
-        ],
+          ],
+        ),
       ),
     );
   }
 
   /// Offline Sync status indicator (Local storage readiness)
   Widget _buildSyncStatusBadge() {
-    if (medication.isSynced) {
+    if (widget.medication.isSynced) {
       return Container(
         padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 3),
         decoration: BoxDecoration(
