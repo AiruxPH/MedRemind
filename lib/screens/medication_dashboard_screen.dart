@@ -2390,7 +2390,7 @@ class _MedicationDashboardScreenState extends State<MedicationDashboardScreen> {
                       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
                       sliver: SliverList(
                         delegate: SliverChildBuilderDelegate(
-                          (context, index) {
+                          (itemContext, index) {
                             final med = filtered[index];
                             return Padding(
                               padding: const EdgeInsets.only(bottom: 12.0),
@@ -2444,8 +2444,104 @@ class _MedicationDashboardScreenState extends State<MedicationDashboardScreen> {
                                   );
                                 },
                                 onDismissed: (_) async {
-                                  await _dbHelper.deleteMedication(med.id);
+                                  final deletedMed = med;
+                                  await _dbHelper.deleteMedication(deletedMed.id);
                                   await _loadMedications();
+
+                                  if (!mounted || !context.mounted) return;
+
+                                  ScaffoldMessenger.of(context).hideCurrentSnackBar();
+                                  ScaffoldMessenger.of(context).showSnackBar(
+                                    SnackBar(
+                                      behavior: SnackBarBehavior.floating,
+                                      margin: const EdgeInsets.only(left: 12, right: 12, bottom: 12),
+                                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                                      backgroundColor: const Color(0xFF0F172A),
+                                      duration: const Duration(seconds: 5),
+                                      content: Text(
+                                        'Deleted "${deletedMed.name}"',
+                                        style: const TextStyle(
+                                          fontSize: 14,
+                                          fontWeight: FontWeight.bold,
+                                          color: Colors.white,
+                                        ),
+                                      ),
+                                      action: SnackBarAction(
+                                        label: 'UNDO',
+                                        textColor: Colors.amberAccent,
+                                        onPressed: () async {
+                                          await _dbHelper.insertMedication(deletedMed);
+                                          await _loadMedications();
+                                          if (!mounted || !context.mounted) return;
+                                          ScaffoldMessenger.of(context).showSnackBar(
+                                              SnackBar(
+                                                behavior: SnackBarBehavior.floating,
+                                                margin: const EdgeInsets.only(left: 12, right: 12, bottom: 12),
+                                                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                                                backgroundColor: const Color(0xFF15803D),
+                                                duration: const Duration(seconds: 2),
+                                                content: Text(
+                                                  'Restored "${deletedMed.name}"',
+                                                  style: const TextStyle(
+                                                    fontSize: 14,
+                                                    fontWeight: FontWeight.bold,
+                                                    color: Colors.white,
+                                                  ),
+                                                ),
+                                              ),
+                                            );
+                                        },
+                                      ),
+                                    ),
+                                  );
+
+                                  if (!mounted || !context.mounted) return;
+
+                                  ScaffoldMessenger.of(context).hideCurrentSnackBar();
+                                  ScaffoldMessenger.of(context).showSnackBar(
+                                    SnackBar(
+                                      behavior: SnackBarBehavior.floating,
+                                      margin: const EdgeInsets.only(left: 12, right: 12, bottom: 12),
+                                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                                      backgroundColor: const Color(0xFF0F172A),
+                                      duration: const Duration(seconds: 5),
+                                      content: Text(
+                                        'Deleted "${deletedMed.name}"',
+                                        style: const TextStyle(
+                                          fontSize: 14,
+                                          fontWeight: FontWeight.bold,
+                                          color: Colors.white,
+                                        ),
+                                      ),
+                                      action: SnackBarAction(
+                                        label: 'UNDO',
+                                        textColor: Colors.amberAccent,
+                                        onPressed: () async {
+                                          await _dbHelper.insertMedication(deletedMed);
+                                          await _loadMedications();
+                                          if (!mounted || !context.mounted) return;
+                                          ScaffoldMessenger.of(context).showSnackBar(
+                                              SnackBar(
+                                                behavior: SnackBarBehavior.floating,
+                                                margin: const EdgeInsets.only(left: 12, right: 12, bottom: 12),
+                                                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                                                backgroundColor: const Color(0xFF15803D),
+                                                duration: const Duration(seconds: 2),
+                                                content: Text(
+                                                  'Restored "${deletedMed.name}"',
+                                                  style: const TextStyle(
+                                                    fontSize: 14,
+                                                    fontWeight: FontWeight.bold,
+                                                    color: Colors.white,
+                                                  ),
+                                                ),
+                                              ),
+                                            );
+                                          }
+                                        },
+                                      ),
+                                    ),
+                                  );
                                 },
                                 child: MedicationCard(
                                   medication: med,
