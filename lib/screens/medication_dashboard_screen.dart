@@ -626,8 +626,7 @@ class _MedicationDashboardScreenState extends State<MedicationDashboardScreen> {
   /// Automatically sets `updatedAt` to current timestamp and `isSynced` to false.
   Future<void> _showAddMedicationDialog() async {
     final nameController = TextEditingController();
-    final dosageAmountController = TextEditingController();
-    final dosageUnitController = TextEditingController(text: 'mg');
+    final dosageController = TextEditingController(text: '500mg');
     final instructionController = TextEditingController();
     final emergencySafetyInfoController = TextEditingController();
 
@@ -645,17 +644,50 @@ class _MedicationDashboardScreenState extends State<MedicationDashboardScreen> {
     List<MedicineSuggestion> liveSuggestions = [];
     bool isSuggestionSelected = false;
 
-    // Helper to separate dosage quantity and unit
+    // Helper to set preset dosage directly with unit included
     void parsePresetDosage(String rawDosage) {
       final trimmed = rawDosage.trim();
-      final match = RegExp(r'^([\d\.\-]+)\s*(.*)$').firstMatch(trimmed);
-      if (match != null) {
-        dosageAmountController.text = match.group(1)!;
-        dosageUnitController.text = match.group(2)!.trim();
-      } else {
-        dosageAmountController.text = trimmed;
-        dosageUnitController.text = '';
+      dosageController.text = trimmed.isNotEmpty ? trimmed : '500mg';
+    }
+
+    // Unified dosages with units included per delivery type
+    List<String> getAvailableDosages(String medType, String currentText) {
+      List<String> base;
+      switch (medType) {
+        case 'Injection':
+          base = [
+            '200mg',
+            '100mg',
+            '50mg',
+            '150mg',
+            '250mg',
+            '300mg',
+            '500mg',
+            '10 Units',
+            '20 Units',
+            '100 Units/ml',
+            '1 Injection',
+          ];
+          break;
+        case 'Inhaler':
+          base = ['2 Puffs', '1 Puff', '3 Puffs', '4 Puffs', '90 mcg', '100 mcg', '200 mcg'];
+          break;
+        case 'Liquid Drops':
+          base = ['2 Drops', '1 Drop', '3 Drops', '5 Drops', '10 Drops', '5 ml', '10 ml'];
+          break;
+        case 'Skin Patch':
+          base = ['1 Patch', '1 Patch (24hr)', '25 mcg/hr', '50 mcg/hr'];
+          break;
+        case 'Tablet':
+        default:
+          base = ['500mg', '250mg', '100mg', '50mg', '20mg', '10mg', '5 mg', '1 Tablet', '2 Tablets', '1 Capsule'];
+          break;
       }
+      final trimmed = currentText.trim();
+      if (trimmed.isNotEmpty && !base.contains(trimmed)) {
+        return [trimmed, ...base];
+      }
+      return base;
     }
 
     await showDialog<void>(
@@ -898,84 +930,85 @@ class _MedicationDashboardScreenState extends State<MedicationDashboardScreen> {
                         ),
                         const SizedBox(height: 14),
 
-                        // Medicine Type Selection with distinct signs/icons
-                        Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              'Medicine Type / Delivery Form:',
-                              style: TextStyle(
-                                fontSize: 12.5,
-                                fontWeight: FontWeight.w800,
-                                color: titleColor,
+                        // Medicine Type Selection Dropdown (Clean, uncluttered, senior-friendly)
+                        DropdownButtonFormField<String>(
+                          key: ValueKey('med_type_$selectedMedicineType'),
+                          initialValue: selectedMedicineType,
+                          dropdownColor: dialogBg,
+                          style: TextStyle(
+                            fontSize: 15,
+                            fontWeight: FontWeight.bold,
+                            color: fieldText,
+                          ),
+                          decoration: InputDecoration(
+                            labelText: 'Medicine Type / Delivery Form',
+                            labelStyle: TextStyle(fontWeight: FontWeight.w800, color: fieldLabel),
+                            filled: true,
+                            fillColor: fieldBg,
+                            contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+                            border: OutlineInputBorder(
+                              borderRadius: BorderRadius.circular(10),
+                              borderSide: BorderSide(color: fieldBorder, width: 2),
+                            ),
+                            enabledBorder: OutlineInputBorder(
+                              borderRadius: BorderRadius.circular(10),
+                              borderSide: BorderSide(color: fieldBorder, width: 1.8),
+                            ),
+                            focusedBorder: OutlineInputBorder(
+                              borderRadius: BorderRadius.circular(10),
+                              borderSide: BorderSide(
+                                color: isDark ? const Color(0xFF38BDF8) : const Color(0xFF0F172A),
+                                width: 2.2,
                               ),
                             ),
-                            const SizedBox(height: 6),
-                            SingleChildScrollView(
-                              scrollDirection: Axis.horizontal,
+                          ),
+                          items: [
+                            {'type': 'Tablet', 'icon': Icons.medication_rounded, 'label': 'Tablet / Pill / Capsule'},
+                            {'type': 'Inhaler', 'icon': Icons.air_rounded, 'label': 'Inhaler (Puffs / Spray)'},
+                            {'type': 'Skin Patch', 'icon': Icons.healing_rounded, 'label': 'Skin Patch / Topical'},
+                            {'type': 'Injection', 'icon': Icons.vaccines_rounded, 'label': 'Injection / Insulin (Units)'},
+                            {'type': 'Liquid Drops', 'icon': Icons.water_drop_rounded, 'label': 'Liquid Drops / Syrup'},
+                          ].map((mType) {
+                            return DropdownMenuItem<String>(
+                              value: mType['type'] as String,
                               child: Row(
                                 children: [
-                                  {'type': 'Tablet', 'icon': Icons.medication_rounded, 'label': 'Tablet / Pill'},
-                                  {'type': 'Inhaler', 'icon': Icons.air_rounded, 'label': 'Inhaler'},
-                                  {'type': 'Skin Patch', 'icon': Icons.healing_rounded, 'label': 'Skin Patch'},
-                                  {'type': 'Injection', 'icon': Icons.vaccines_rounded, 'label': 'Injection'},
-                                  {'type': 'Liquid Drops', 'icon': Icons.water_drop_rounded, 'label': 'Liquid Drops'},
-                                ].map((mType) {
-                                  final isSelected = selectedMedicineType == mType['type'];
-                                  return Padding(
-                                    padding: const EdgeInsets.only(right: 6.0),
-                                    child: ChoiceChip(
-                                      avatar: Icon(
-                                        mType['icon'] as IconData,
-                                        size: 16,
-                                        color: isSelected ? Colors.white : chipText,
-                                      ),
-                                      label: Text(mType['label'] as String),
-                                      selected: isSelected,
-                                      selectedColor: isDark ? const Color(0xFF0284C7) : const Color(0xFF0F172A),
-                                      backgroundColor: chipBg,
-                                      side: BorderSide(
-                                        color: isSelected
-                                            ? (isDark ? const Color(0xFF38BDF8) : const Color(0xFF0F172A))
-                                            : chipBorder,
-                                        width: 1.5,
-                                      ),
-                                      labelStyle: TextStyle(
-                                        fontSize: 12,
-                                        fontWeight: FontWeight.w800,
-                                        color: isSelected ? Colors.white : chipText,
-                                      ),
-                                      onSelected: (val) {
-                                        if (val) {
-                                          setModalState(() {
-                                            selectedMedicineType = mType['type'] as String;
-                                            if (dosageAmountController.text.isEmpty) {
-                                              if (selectedMedicineType == 'Inhaler') {
-                                                dosageAmountController.text = '2';
-                                                dosageUnitController.text = 'Puffs (90 mcg)';
-                                              } else if (selectedMedicineType == 'Skin Patch') {
-                                                dosageAmountController.text = '1';
-                                                dosageUnitController.text = 'Patch / 24 Hours';
-                                              } else if (selectedMedicineType == 'Injection') {
-                                                dosageAmountController.text = '10';
-                                                dosageUnitController.text = 'Units';
-                                              } else if (selectedMedicineType == 'Liquid Drops') {
-                                                dosageAmountController.text = '1-2';
-                                                dosageUnitController.text = 'Drops';
-                                              } else {
-                                                dosageAmountController.text = '1';
-                                                dosageUnitController.text = 'Tablet (500mg)';
-                                              }
-                                            }
-                                          });
-                                        }
-                                      },
+                                  Icon(
+                                    mType['icon'] as IconData,
+                                    size: 20,
+                                    color: isDark ? const Color(0xFF38BDF8) : const Color(0xFF0284C7),
+                                  ),
+                                  const SizedBox(width: 10),
+                                  Text(
+                                    mType['label'] as String,
+                                    style: TextStyle(
+                                      fontSize: 14.5,
+                                      fontWeight: FontWeight.w700,
+                                      color: fieldText,
                                     ),
-                                  );
-                                }).toList(),
+                                  ),
+                                ],
                               ),
-                            ),
-                          ],
+                            );
+                          }).toList(),
+                          onChanged: (val) {
+                            if (val != null) {
+                              setModalState(() {
+                                selectedMedicineType = val;
+                                if (selectedMedicineType == 'Injection') {
+                                  dosageController.text = '200mg';
+                                } else if (selectedMedicineType == 'Inhaler') {
+                                  dosageController.text = '2 Puffs';
+                                } else if (selectedMedicineType == 'Skin Patch') {
+                                  dosageController.text = '1 Patch';
+                                } else if (selectedMedicineType == 'Liquid Drops') {
+                                  dosageController.text = '2 Drops';
+                                } else {
+                                  dosageController.text = '500mg';
+                                }
+                              });
+                            }
+                          },
                         ),
                         const SizedBox(height: 14),
 
@@ -1004,6 +1037,7 @@ class _MedicationDashboardScreenState extends State<MedicationDashboardScreen> {
                               color: fieldHint,
                             ),
                             suffixIcon: Tooltip(
+                              triggerMode: TooltipTriggerMode.tap,
                               message: 'Enter the exact name of your medicine (e.g. Amlodipine, Paracetamol, Insulin).',
                               child: Icon(
                                 Icons.help_outline_rounded,
@@ -1181,110 +1215,64 @@ class _MedicationDashboardScreenState extends State<MedicationDashboardScreen> {
                         ],
                         const SizedBox(height: 14),
 
-                        // Numerical Dosage + Flexible Medicine Form Row
-                        Row(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Expanded(
-                              flex: 5,
-                              child: TextField(
-                                controller: dosageAmountController,
-                                minLines: 1,
-                                maxLines: 2,
-                                keyboardType: TextInputType.text,
-                                style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: fieldText),
-                                decoration: InputDecoration(
-                                  labelText: 'Dosage Amount',
-                                  hintText: 'e.g. 500, 10, 1',
-                                  labelStyle: TextStyle(fontWeight: FontWeight.w700, color: fieldLabel),
-                                  hintStyle: TextStyle(fontWeight: FontWeight.w600, color: fieldHint),
-                                  filled: true,
-                                  fillColor: fieldBg,
-                                  border: OutlineInputBorder(
-                                    borderRadius: BorderRadius.circular(10),
-                                    borderSide: BorderSide(color: fieldBorder, width: 2),
-                                  ),
-                                  enabledBorder: OutlineInputBorder(
-                                    borderRadius: BorderRadius.circular(10),
-                                    borderSide: BorderSide(color: fieldBorder, width: 1.8),
-                                  ),
-                                  focusedBorder: OutlineInputBorder(
-                                    borderRadius: BorderRadius.circular(10),
-                                    borderSide: BorderSide(
-                                      color: isDark ? const Color(0xFF38BDF8) : const Color(0xFF0F172A),
-                                      width: 2.2,
-                                    ),
-                                  ),
-                                  suffixIcon: const Tooltip(
-                                    message: 'Enter the numeric quantity or strength (e.g. 500, 10, 1).',
-                                    child: Icon(Icons.help_outline_rounded, color: Color(0xFF64748B), size: 20),
-                                  ),
-                                ),
-                              ),
-                            ),
-                            const SizedBox(width: 8),
-                            Expanded(
-                              flex: 5,
-                              child: TextField(
-                                controller: dosageUnitController,
-                                minLines: 1,
-                                maxLines: 2,
-                                keyboardType: TextInputType.text,
-                                style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: fieldText),
-                                decoration: InputDecoration(
-                                  labelText: 'Medicine Unit/Form',
-                                  hintText: 'e.g. mg, ml, Units',
-                                  labelStyle: TextStyle(fontWeight: FontWeight.w700, color: fieldLabel),
-                                  hintStyle: TextStyle(fontWeight: FontWeight.w600, color: fieldHint),
-                                  filled: true,
-                                  fillColor: fieldBg,
-                                  border: OutlineInputBorder(
-                                    borderRadius: BorderRadius.circular(10),
-                                    borderSide: BorderSide(color: fieldBorder, width: 2),
-                                  ),
-                                  enabledBorder: OutlineInputBorder(
-                                    borderRadius: BorderRadius.circular(10),
-                                    borderSide: BorderSide(color: fieldBorder, width: 1.8),
-                                  ),
-                                  focusedBorder: OutlineInputBorder(
-                                    borderRadius: BorderRadius.circular(10),
-                                    borderSide: BorderSide(
-                                      color: isDark ? const Color(0xFF38BDF8) : const Color(0xFF0F172A),
-                                      width: 2.2,
-                                    ),
-                                  ),
-                                  suffixIcon: const Tooltip(
-                                    message: 'Specify dosage unit: mg, ml, mcg, Units, Puffs, Tablets, Drops, etc.',
-                                    child: Icon(Icons.help_outline_rounded, color: Color(0xFF64748B), size: 20),
-                                  ),
-                                ),
-                              ),
-                            ),
-                          ],
-                        ),
-                        const SizedBox(height: 6),
-                        // Quick Unit Selector Chips
-                        SingleChildScrollView(
-                          scrollDirection: Axis.horizontal,
-                          child: Row(
-                            children: ['mg', 'mcg', 'ml', 'Units', 'Puffs', 'Tablets', 'Drops', 'Patches'].map((u) {
-                              return Padding(
-                                padding: const EdgeInsets.only(right: 6.0),
-                                child: ActionChip(
-                                  label: Text(u),
-                                  padding: EdgeInsets.zero,
-                                  labelStyle: TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: chipText),
-                                  backgroundColor: chipBg,
-                                  side: BorderSide(color: chipBorder, width: 1),
-                                  onPressed: () {
-                                    setModalState(() {
-                                      dosageUnitController.text = u;
-                                    });
-                                  },
-                                ),
-                              );
-                            }).toList(),
+                        // Unified Dosage Dropdown (with units directly included, e.g. "200mg", "10 Units", "2 Puffs")
+                        DropdownButtonFormField<String>(
+                          key: ValueKey('dosage_${selectedMedicineType}_${dosageController.text}'),
+                          initialValue: dosageController.text.isNotEmpty &&
+                                  getAvailableDosages(selectedMedicineType, dosageController.text)
+                                      .contains(dosageController.text)
+                              ? dosageController.text
+                              : getAvailableDosages(selectedMedicineType, '').first,
+                          dropdownColor: dialogBg,
+                          style: TextStyle(
+                            fontSize: 15,
+                            fontWeight: FontWeight.bold,
+                            color: fieldText,
                           ),
+                          decoration: InputDecoration(
+                            labelText: selectedMedicineType == 'Injection'
+                                ? 'Dosage on Syringe (e.g. 200mg, 10 Units)'
+                                : 'Dosage (e.g. 500mg, 2 Puffs, 1 Tablet)',
+                            labelStyle: TextStyle(fontWeight: FontWeight.w700, color: fieldLabel),
+                            filled: true,
+                            fillColor: fieldBg,
+                            contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+                            border: OutlineInputBorder(
+                              borderRadius: BorderRadius.circular(10),
+                              borderSide: BorderSide(color: fieldBorder, width: 2),
+                            ),
+                            enabledBorder: OutlineInputBorder(
+                              borderRadius: BorderRadius.circular(10),
+                              borderSide: BorderSide(color: fieldBorder, width: 1.8),
+                            ),
+                            focusedBorder: OutlineInputBorder(
+                              borderRadius: BorderRadius.circular(10),
+                              borderSide: BorderSide(
+                                color: isDark ? const Color(0xFF38BDF8) : const Color(0xFF0F172A),
+                                width: 2.2,
+                              ),
+                            ),
+                          ),
+                          items: getAvailableDosages(selectedMedicineType, dosageController.text).map((dose) {
+                            return DropdownMenuItem<String>(
+                              value: dose,
+                              child: Text(
+                                dose,
+                                style: TextStyle(
+                                  fontSize: 15,
+                                  fontWeight: FontWeight.bold,
+                                  color: fieldText,
+                                ),
+                              ),
+                            );
+                          }).toList(),
+                          onChanged: (val) {
+                            if (val != null) {
+                              setModalState(() {
+                                dosageController.text = val;
+                              });
+                            }
+                          },
                         ),
 
                         // DOSAGE GUIDE BOX (With Red Border for High Risk Drugs like Insulin)
@@ -1399,6 +1387,7 @@ class _MedicationDashboardScreenState extends State<MedicationDashboardScreen> {
                                       ),
                                     ),
                                     const Tooltip(
+                                      triggerMode: TooltipTriggerMode.tap,
                                       message: 'Set recurring daily frequency, exact alarm time, or interval in hours.',
                                       child: Icon(Icons.help_outline_rounded, size: 20, color: Color(0xFF64748B)),
                                     ),
@@ -1702,6 +1691,7 @@ class _MedicationDashboardScreenState extends State<MedicationDashboardScreen> {
                               ),
                             ),
                             suffixIcon: const Tooltip(
+                              triggerMode: TooltipTriggerMode.tap,
                               message: 'Special instructions: e.g. take with food, drink water, or take at bedtime.',
                               child: Icon(Icons.help_outline_rounded, color: Color(0xFF64748B), size: 20),
                             ),
@@ -1761,6 +1751,7 @@ class _MedicationDashboardScreenState extends State<MedicationDashboardScreen> {
                             ),
                             hintStyle: TextStyle(fontWeight: FontWeight.w600, color: fieldHint),
                             suffixIcon: Tooltip(
+                              triggerMode: TooltipTriggerMode.tap,
                               message: 'Critical safety information, maximum safe daily limit, or overdose warning signs.',
                               child: Icon(
                                 Icons.help_outline_rounded,
@@ -1860,16 +1851,14 @@ class _MedicationDashboardScreenState extends State<MedicationDashboardScreen> {
                               }
 
                               final safetyInfo = emergencySafetyInfoController.text.trim();
-                              final amt = dosageAmountController.text.trim();
-                              final unt = dosageUnitController.text.trim();
-                              final combinedDose = amt.isEmpty
-                                  ? (unt.isEmpty ? '1 Tablet' : unt)
-                                  : (unt.isEmpty ? amt : '$amt $unt');
+                              final finalDosage = dosageController.text.trim().isNotEmpty
+                                  ? dosageController.text.trim()
+                                  : (selectedMedicineType == 'Injection' ? '200mg' : '500mg');
 
                               final newMed = Medication(
                                 id: 'med_${DateTime.now().millisecondsSinceEpoch}',
                                 name: name,
-                                dosage: combinedDose,
+                                dosage: finalDosage,
                                 scheduledTime: finalScheduleString,
                                 instructions: instructionController.text.trim().isEmpty
                                     ? 'Take as prescribed.'
@@ -1954,6 +1943,7 @@ class _MedicationDashboardScreenState extends State<MedicationDashboardScreen> {
   /// Logo-only Sync button that expands for 3 seconds when sync succeeds
   Widget _buildSyncButton() {
     return Tooltip(
+      triggerMode: TooltipTriggerMode.tap,
       message: _isSyncSuccessExpanded
           ? 'Synced'
           : (_unsyncedCount > 0 ? 'Sync $_unsyncedCount offline changes' : 'All synced'),
@@ -2230,6 +2220,7 @@ class _MedicationDashboardScreenState extends State<MedicationDashboardScreen> {
                   },
                 ),
               Tooltip(
+                triggerMode: TooltipTriggerMode.tap,
                 message: 'Search your schedule by medication name, dosage, delivery form, or notes.',
                 child: Padding(
                   padding: const EdgeInsets.only(right: 12.0),
@@ -2537,7 +2528,6 @@ class _MedicationDashboardScreenState extends State<MedicationDashboardScreen> {
                                                 ),
                                               ),
                                             );
-                                          }
                                         },
                                       ),
                                     ),
