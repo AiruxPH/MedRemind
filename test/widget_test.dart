@@ -231,7 +231,10 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.text('Amlodipine (Norvasc)'), findsWidgets);
-      expect(find.text('5 mg'), findsOneWidget);
+      final dosageAmountField = find.widgetWithText(TextField, 'Dosage Amount');
+      final dosageUnitField = find.widgetWithText(TextField, 'Medicine Unit/Form');
+      expect(tester.widget<TextField>(dosageAmountField).controller!.text, '5');
+      expect(tester.widget<TextField>(dosageUnitField).controller!.text, 'mg');
 
       // Enter high-risk medication to verify auto-population of emergency safety info
       final nameField = find.widgetWithText(TextField, 'Medication Name (e.g. Painkillers, Cetirizine, Amlodipine)');
@@ -380,8 +383,10 @@ void main() {
 
       // Fields should be autofilled
       expect(tester.widget<TextField>(nameField).controller!.text, 'Amlodipine (Norvasc)');
-      final dosageField = find.widgetWithText(TextField, 'Dosage (e.g. 1 Tablet, 500mg)');
-      expect(tester.widget<TextField>(dosageField).controller!.text, '5 mg');
+      final dosageAmountField = find.widgetWithText(TextField, 'Dosage Amount');
+      final dosageUnitField = find.widgetWithText(TextField, 'Medicine Unit/Form');
+      expect(tester.widget<TextField>(dosageAmountField).controller!.text, '5');
+      expect(tester.widget<TextField>(dosageUnitField).controller!.text, 'mg');
 
       // 3. Test High-Alert drug suggestive typing: "ins"
       await tester.enterText(nameField, 'ins');
@@ -399,8 +404,8 @@ void main() {
 
       // Suggestions should disappear and high-risk warning & dosage guide should be populated
       expect(find.text('Medication Suggestions (Tap to choose):'), findsNothing);
-      final injectionDosageField = find.widgetWithText(TextField, 'Dosage (e.g. 10 Units, 0.25 mg)');
-      expect(tester.widget<TextField>(injectionDosageField).controller!.text, '10 Units');
+      expect(tester.widget<TextField>(dosageAmountField).controller!.text, '10');
+      expect(tester.widget<TextField>(dosageUnitField).controller!.text, 'Units');
       expect(find.textContaining('CRITICAL HYPOGLYCEMIA RISK'), findsOneWidget);
 
       // Close dialog

@@ -165,14 +165,15 @@ class _TodaysProgressScreenState extends State<TodaysProgressScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
     final progress = _totalCount == 0 ? 0.0 : _takenCount / _totalCount;
     final remainingMeds = _medications.where((m) => !m.isTaken).toList();
     final completedMeds = _medications.where((m) => m.isTaken).toList();
 
     return Scaffold(
-      backgroundColor: const Color(0xFFF1F5F9),
+      backgroundColor: isDark ? const Color(0xFF0F172A) : const Color(0xFFF1F5F9),
       appBar: AppBar(
-        backgroundColor: const Color(0xFF0F172A),
+        backgroundColor: isDark ? const Color(0xFF1E293B) : const Color(0xFF0F172A),
         foregroundColor: Colors.white,
         elevation: 3,
         toolbarHeight: 62,
@@ -238,9 +239,9 @@ class _TodaysProgressScreenState extends State<TodaysProgressScreen> {
                       Container(
                         padding: const EdgeInsets.all(16),
                         decoration: BoxDecoration(
-                          color: Colors.white,
+                          color: isDark ? const Color(0xFF1E293B) : Colors.white,
                           borderRadius: BorderRadius.circular(12),
-                          border: Border.all(color: const Color(0xFFCBD5E1), width: 1.5),
+                          border: Border.all(color: isDark ? const Color(0xFF334155) : const Color(0xFFCBD5E1), width: 1.5),
                         ),
                         child: Row(
                           children: [
@@ -279,9 +280,9 @@ class _TodaysProgressScreenState extends State<TodaysProgressScreen> {
                       Container(
                         padding: const EdgeInsets.all(16),
                         decoration: BoxDecoration(
-                          color: Colors.white,
+                          color: isDark ? const Color(0xFF1E293B) : Colors.white,
                           borderRadius: BorderRadius.circular(12),
-                          border: Border.all(color: const Color(0xFFCBD5E1), width: 1.5),
+                          border: Border.all(color: isDark ? const Color(0xFF334155) : const Color(0xFFCBD5E1), width: 1.5),
                         ),
                         child: const Text(
                           'No doses taken yet today. Tap "MARK TAKEN" above when you take a medicine.',
@@ -398,33 +399,34 @@ class _TodaysProgressScreenState extends State<TodaysProgressScreen> {
   }
 
   Widget _buildStatsRow() {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
     return Row(
       children: [
         Expanded(
           child: Container(
             padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 8),
             decoration: BoxDecoration(
-              color: Colors.white,
+              color: isDark ? const Color(0xFF1E293B) : Colors.white,
               borderRadius: BorderRadius.circular(12),
-              border: Border.all(color: const Color(0xFFCBD5E1), width: 1.5),
+              border: Border.all(color: isDark ? const Color(0xFF334155) : const Color(0xFFCBD5E1), width: 1.5),
             ),
             child: Column(
               children: [
                 Text(
                   '$_totalCount',
-                  style: const TextStyle(
+                  style: TextStyle(
                     fontSize: 22,
                     fontWeight: FontWeight.w900,
-                    color: Color(0xFF0F172A),
+                    color: isDark ? Colors.white : const Color(0xFF0F172A),
                   ),
                 ),
                 const SizedBox(height: 2),
-                const Text(
+                Text(
                   'Scheduled',
                   style: TextStyle(
                     fontSize: 11.5,
                     fontWeight: FontWeight.w700,
-                    color: Color(0xFF64748B),
+                    color: isDark ? const Color(0xFF94A3B8) : const Color(0xFF64748B),
                   ),
                 ),
               ],
@@ -436,9 +438,9 @@ class _TodaysProgressScreenState extends State<TodaysProgressScreen> {
           child: Container(
             padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 8),
             decoration: BoxDecoration(
-              color: const Color(0xFFF0FDF4),
+              color: isDark ? const Color(0xFF064E3B).withValues(alpha: 0.3) : const Color(0xFFF0FDF4),
               borderRadius: BorderRadius.circular(12),
-              border: Border.all(color: const Color(0xFF86EFAC), width: 1.5),
+              border: Border.all(color: isDark ? const Color(0xFF059669) : const Color(0xFF86EFAC), width: 1.5),
             ),
             child: Column(
               children: [
@@ -451,12 +453,12 @@ class _TodaysProgressScreenState extends State<TodaysProgressScreen> {
                   ),
                 ),
                 const SizedBox(height: 2),
-                const Text(
+                Text(
                   'Completed',
                   style: TextStyle(
                     fontSize: 11.5,
                     fontWeight: FontWeight.w700,
-                    color: Color(0xFF166534),
+                    color: isDark ? const Color(0xFF86EFAC) : const Color(0xFF166534),
                   ),
                 ),
               ],
@@ -468,9 +470,9 @@ class _TodaysProgressScreenState extends State<TodaysProgressScreen> {
           child: Container(
             padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 8),
             decoration: BoxDecoration(
-              color: const Color(0xFFF8FAFC),
+              color: isDark ? const Color(0xFF0C4A6E).withValues(alpha: 0.3) : const Color(0xFFF8FAFC),
               borderRadius: BorderRadius.circular(12),
-              border: Border.all(color: const Color(0xFFCBD5E1), width: 1.5),
+              border: Border.all(color: isDark ? const Color(0xFF0284C7) : const Color(0xFFCBD5E1), width: 1.5),
             ),
             child: Column(
               children: [
@@ -483,12 +485,12 @@ class _TodaysProgressScreenState extends State<TodaysProgressScreen> {
                   ),
                 ),
                 const SizedBox(height: 2),
-                const Text(
+                Text(
                   'To Take',
                   style: TextStyle(
                     fontSize: 11.5,
                     fontWeight: FontWeight.w700,
-                    color: Color(0xFF0369A1),
+                    color: isDark ? const Color(0xFF7DD3FC) : const Color(0xFF0369A1),
                   ),
                 ),
               ],
@@ -539,16 +541,17 @@ class _TodaysProgressScreenState extends State<TodaysProgressScreen> {
   }
 
   Widget _buildProgressMedCard(Medication med, {required bool isCompleted}) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
     return Container(
       margin: const EdgeInsets.only(bottom: 8),
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: isDark ? const Color(0xFF1E293B) : Colors.white,
         borderRadius: BorderRadius.circular(12),
         border: Border.all(
           color: isCompleted
-              ? const Color(0xFF86EFAC)
-              : (med.isHighRisk ? const Color(0xFFFCA5A5) : const Color(0xFFCBD5E1)),
+              ? (isDark ? const Color(0xFF16A34A) : const Color(0xFF86EFAC))
+              : (med.isHighRisk ? const Color(0xFFDC2626) : (isDark ? const Color(0xFF334155) : const Color(0xFFCBD5E1))),
           width: 1.5,
         ),
         boxShadow: const [
@@ -590,7 +593,7 @@ class _TodaysProgressScreenState extends State<TodaysProgressScreen> {
                   style: TextStyle(
                     fontSize: 15,
                     fontWeight: FontWeight.w800,
-                    color: const Color(0xFF0F172A),
+                    color: isDark ? Colors.white : const Color(0xFF0F172A),
                     decoration: isCompleted ? TextDecoration.lineThrough : null,
                   ),
                 ),

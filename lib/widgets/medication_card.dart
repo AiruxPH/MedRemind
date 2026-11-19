@@ -69,15 +69,16 @@ class _MedicationCardState extends State<MedicationCard> {
     final isTaken = medication.isTaken;
     final (medicineIcon, medicineTypeName) = _getMedicineTypeInfo(medication);
 
+    final isDark = Theme.of(context).brightness == Brightness.dark;
     // Responsive border color: Alert Crimson Red for emergency safety warnings
     final Color borderColor = hasEmergencyWarning
         ? const Color(0xFFDC2626) // Alert Crimson Red
-        : (isTaken ? const Color(0xFF16A34A) : const Color(0xFFCBD5E1)); // Green when taken, clean Slate-300 default
+        : (isTaken ? const Color(0xFF16A34A) : (isDark ? const Color(0xFF334155) : const Color(0xFFCBD5E1)));
 
     return Card(
       elevation: isTaken ? 1.0 : 3.0,
       shadowColor: Colors.black.withValues(alpha: 0.08),
-      color: Colors.white,
+      color: isDark ? const Color(0xFF1E293B) : Colors.white,
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(16),
         side: BorderSide(
@@ -136,7 +137,7 @@ class _MedicationCardState extends State<MedicationCard> {
                             style: TextStyle(
                               fontSize: 17,
                               fontWeight: FontWeight.w900,
-                              color: Colors.black,
+                              color: isDark ? Colors.white : Colors.black,
                               decoration: isTaken ? TextDecoration.lineThrough : null,
                               decorationThickness: 2.2,
                               decorationColor: const Color(0xFF16A34A),
@@ -153,21 +154,24 @@ class _MedicationCardState extends State<MedicationCard> {
                               Container(
                                 padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1.5),
                                 decoration: BoxDecoration(
-                                  color: const Color(0xFFF1F5F9),
+                                  color: isDark ? const Color(0xFF0F172A) : const Color(0xFFF1F5F9),
                                   borderRadius: BorderRadius.circular(4),
-                                  border: Border.all(color: const Color(0xFFCBD5E1), width: 1),
+                                  border: Border.all(
+                                    color: isDark ? const Color(0xFF334155) : const Color(0xFFCBD5E1),
+                                    width: 1,
+                                  ),
                                 ),
                                 child: Row(
                                   mainAxisSize: MainAxisSize.min,
                                   children: [
-                                    Icon(medicineIcon, size: 11, color: const Color(0xFF475569)),
+                                    Icon(medicineIcon, size: 11, color: isDark ? const Color(0xFF94A3B8) : const Color(0xFF475569)),
                                     const SizedBox(width: 3),
                                     Text(
                                       medicineTypeName.toUpperCase(),
-                                      style: const TextStyle(
+                                      style: TextStyle(
                                         fontSize: 9.5,
                                         fontWeight: FontWeight.w800,
-                                        color: Color(0xFF475569),
+                                        color: isDark ? const Color(0xFF94A3B8) : const Color(0xFF475569),
                                       ),
                                     ),
                                   ],
@@ -175,10 +179,10 @@ class _MedicationCardState extends State<MedicationCard> {
                               ),
                               Text(
                                 medication.dosage,
-                                style: const TextStyle(
+                                style: TextStyle(
                                   fontSize: 13.5,
                                   fontWeight: FontWeight.w800,
-                                  color: Color(0xFF0284C7),
+                                  color: isDark ? const Color(0xFF38BDF8) : const Color(0xFF0284C7),
                                 ),
                               ),
                             ],
@@ -197,7 +201,7 @@ class _MedicationCardState extends State<MedicationCard> {
                 const SizedBox(height: 10),
 
                 // Subtle Divider separating Primary Action from Schedule Information
-                const Divider(height: 1, thickness: 1, color: Color(0xFFF1F5F9)),
+                Divider(height: 1, thickness: 1, color: isDark ? const Color(0xFF334155) : const Color(0xFFF1F5F9)),
 
                 const SizedBox(height: 8),
 
@@ -333,10 +337,10 @@ class _MedicationCardState extends State<MedicationCard> {
                           Expanded(
                             child: Text(
                               medication.instructions,
-                              style: const TextStyle(
+                              style: TextStyle(
                                 fontSize: 13,
                                 fontWeight: FontWeight.w600,
-                                color: Color(0xFF475569),
+                                color: isDark ? const Color(0xFFCBD5E1) : const Color(0xFF475569),
                                 height: 1.25,
                               ),
                               maxLines: _isInstructionsExpanded ? null : 2,
@@ -476,7 +480,7 @@ class _MedicationCardState extends State<MedicationCard> {
                 const SizedBox(width: 6),
                 const Expanded(
                   child: Text(
-                    'HIGH-RISK • OVERDOSE WARNING',
+                    'HIGH-RISK MEDICATION • OVERDOSE WARNING',
                     style: TextStyle(
                       color: Colors.white,
                       fontSize: 12,

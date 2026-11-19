@@ -5,10 +5,10 @@ import '../database/database_helper.dart';
 import '../models/adherence_log.dart';
 import '../models/medication.dart';
 import '../services/notification_service.dart';
+import '../services/theme_controller.dart';
 import '../widgets/adherence_history_modal.dart';
 import '../widgets/medication_card.dart';
 import '../widgets/settings_modal.dart';
-import 'emergency_info_screen.dart';
 
 /// High-Contrast, Senior-Friendly Medication Dashboard UI Screen.
 /// Fetches, updates, inserts, and deletes medication records directly via
@@ -730,12 +730,29 @@ class _MedicationDashboardScreenState extends State<MedicationDashboardScreen> {
               });
             }
 
+            final isDark = Theme.of(ctx).brightness == Brightness.dark || ThemeController.instance.isDarkMode;
+            final dialogBg = isDark ? const Color(0xFF1E293B) : Colors.white;
+            final dialogBorder = isDark ? const Color(0xFF334155) : const Color(0xFF0F172A);
+            final titleColor = isDark ? Colors.white : const Color(0xFF0F172A);
+            final subtitleColor = isDark ? const Color(0xFF94A3B8) : const Color(0xFF64748B);
+            final fieldBg = isDark ? const Color(0xFF0F172A) : Colors.white;
+            final fieldBorder = isDark ? const Color(0xFF475569) : const Color(0xFFCBD5E1);
+            final fieldText = isDark ? Colors.white : const Color(0xFF0F172A);
+            final fieldLabel = isDark ? const Color(0xFF94A3B8) : const Color(0xFF475569);
+            final fieldHint = isDark ? const Color(0xFF64748B) : const Color(0xFF94A3B8);
+            final chipBg = isDark ? const Color(0xFF334155) : const Color(0xFFF1F5F9);
+            final chipBorder = isDark ? const Color(0xFF475569) : const Color(0xFFCBD5E1);
+            final chipText = isDark ? Colors.white : const Color(0xFF0F172A);
+            final containerBg = isDark ? const Color(0xFF0F172A) : const Color(0xFFF8FAFC);
+            final containerBorder = isDark ? const Color(0xFF334155) : const Color(0xFF94A3B8);
+            final primaryBtnBg = isDark ? const Color(0xFF0284C7) : const Color(0xFF0F172A);
+
             return Dialog(
-              backgroundColor: Colors.white,
+              backgroundColor: dialogBg,
               insetPadding: const EdgeInsets.symmetric(horizontal: 20, vertical: 24),
               shape: RoundedRectangleBorder(
                 borderRadius: BorderRadius.circular(20),
-                side: const BorderSide(color: Color(0xFF0F172A), width: 2.5),
+                side: BorderSide(color: dialogBorder, width: 2.5),
               ),
               child: ConstrainedBox(
                 constraints: const BoxConstraints(maxWidth: 520),
@@ -750,31 +767,31 @@ class _MedicationDashboardScreenState extends State<MedicationDashboardScreen> {
                         Row(
                           crossAxisAlignment: CrossAxisAlignment.center,
                           children: [
-                            const Expanded(
+                            Expanded(
                               child: Text(
                                 'Add Medication',
                                 style: TextStyle(
                                   fontSize: 24,
                                   fontWeight: FontWeight.w900,
-                                  color: Color(0xFF0F172A),
+                                  color: titleColor,
                                 ),
                               ),
                             ),
                             // Direct Exit X Button
                             IconButton(
                               onPressed: () => Navigator.of(ctx).pop(),
-                              icon: const Icon(Icons.close_rounded, size: 28, color: Color(0xFF0F172A)),
+                              icon: Icon(Icons.close_rounded, size: 28, color: titleColor),
                               tooltip: 'Close',
                               splashRadius: 24,
                             ),
                           ],
                         ),
                         const SizedBox(height: 4),
-                        const Text(
+                        Text(
                           'Choose common maintenance medicines or type your own. Non-medicines are automatically blocked.',
                           style: TextStyle(
                             fontSize: 13,
-                            color: Color(0xFF64748B),
+                            color: subtitleColor,
                             fontWeight: FontWeight.w600,
                           ),
                         ),
@@ -784,17 +801,17 @@ class _MedicationDashboardScreenState extends State<MedicationDashboardScreen> {
                         Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            const Row(
+                            Row(
                               children: [
-                                Icon(Icons.local_hospital_rounded, size: 16, color: Color(0xFF0284C7)),
-                                SizedBox(width: 6),
+                                const Icon(Icons.local_hospital_rounded, size: 16, color: Color(0xFF0284C7)),
+                                const SizedBox(width: 6),
                                 Expanded(
                                   child: Text(
                                     'Common Maintenance Medicines (Tap to autofill):',
                                     style: TextStyle(
                                       fontSize: 12.5,
                                       fontWeight: FontWeight.w800,
-                                      color: Color(0xFF0F172A),
+                                      color: titleColor,
                                     ),
                                   ),
                                 ),
@@ -827,20 +844,20 @@ class _MedicationDashboardScreenState extends State<MedicationDashboardScreen> {
                                       ),
                                       label: Text(preset.name),
                                       backgroundColor: preset.isHighRisk
-                                          ? const Color(0xFFFEE2E2)
-                                          : const Color(0xFFF1F5F9),
+                                          ? (isDark ? const Color(0xFF450A0A) : const Color(0xFFFEE2E2))
+                                          : chipBg,
                                       side: BorderSide(
                                         color: preset.isHighRisk
                                             ? const Color(0xFFDC2626)
-                                            : const Color(0xFFCBD5E1),
+                                            : chipBorder,
                                         width: 1.2,
                                       ),
                                       labelStyle: TextStyle(
                                         fontSize: 12,
                                         fontWeight: FontWeight.w700,
                                         color: preset.isHighRisk
-                                            ? const Color(0xFF991B1B)
-                                            : const Color(0xFF0F172A),
+                                            ? (isDark ? const Color(0xFFFCA5A5) : const Color(0xFF991B1B))
+                                            : chipText,
                                       ),
                                       onPressed: () {
                                         setModalState(() {
@@ -885,12 +902,12 @@ class _MedicationDashboardScreenState extends State<MedicationDashboardScreen> {
                         Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            const Text(
+                            Text(
                               'Medicine Type / Delivery Form:',
                               style: TextStyle(
                                 fontSize: 12.5,
                                 fontWeight: FontWeight.w800,
-                                color: Color(0xFF0F172A),
+                                color: titleColor,
                               ),
                             ),
                             const SizedBox(height: 6),
@@ -911,20 +928,22 @@ class _MedicationDashboardScreenState extends State<MedicationDashboardScreen> {
                                       avatar: Icon(
                                         mType['icon'] as IconData,
                                         size: 16,
-                                        color: isSelected ? Colors.white : const Color(0xFF0F172A),
+                                        color: isSelected ? Colors.white : chipText,
                                       ),
                                       label: Text(mType['label'] as String),
                                       selected: isSelected,
-                                      selectedColor: const Color(0xFF0F172A),
-                                      backgroundColor: const Color(0xFFF1F5F9),
+                                      selectedColor: isDark ? const Color(0xFF0284C7) : const Color(0xFF0F172A),
+                                      backgroundColor: chipBg,
                                       side: BorderSide(
-                                        color: isSelected ? const Color(0xFF0F172A) : const Color(0xFFCBD5E1),
+                                        color: isSelected
+                                            ? (isDark ? const Color(0xFF38BDF8) : const Color(0xFF0F172A))
+                                            : chipBorder,
                                         width: 1.5,
                                       ),
                                       labelStyle: TextStyle(
                                         fontSize: 12,
                                         fontWeight: FontWeight.w800,
-                                        color: isSelected ? Colors.white : const Color(0xFF0F172A),
+                                        color: isSelected ? Colors.white : chipText,
                                       ),
                                       onSelected: (val) {
                                         if (val) {
@@ -967,12 +986,22 @@ class _MedicationDashboardScreenState extends State<MedicationDashboardScreen> {
                           minLines: 1,
                           maxLines: 3,
                           keyboardType: TextInputType.multiline,
-                          style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
+                          style: TextStyle(
+                            fontSize: 16,
+                            fontWeight: FontWeight.bold,
+                            color: isHighRiskDetected
+                                ? (isDark ? const Color(0xFFFCA5A5) : const Color(0xFF991B1B))
+                                : fieldText,
+                          ),
                           decoration: InputDecoration(
                             labelText: 'Medication Name (e.g. Painkillers, Cetirizine, Amlodipine)',
                             labelStyle: TextStyle(
                               fontWeight: FontWeight.w800,
-                              color: isHighRiskDetected ? const Color(0xFFDC2626) : const Color(0xFF0F172A),
+                              color: isHighRiskDetected ? const Color(0xFFDC2626) : fieldLabel,
+                            ),
+                            hintStyle: TextStyle(
+                              fontWeight: FontWeight.w600,
+                              color: fieldHint,
                             ),
                             suffixIcon: Tooltip(
                               message: 'Enter the exact name of your medicine (e.g. Amlodipine, Paracetamol, Insulin).',
@@ -982,24 +1011,31 @@ class _MedicationDashboardScreenState extends State<MedicationDashboardScreen> {
                                 size: 20,
                               ),
                             ),
-                            filled: isHighRiskDetected,
-                            fillColor: isHighRiskDetected ? const Color(0xFFFEF2F2) : Colors.white,
+                            filled: true,
+                            fillColor: isHighRiskDetected
+                                ? (isDark ? const Color(0xFF450A0A) : const Color(0xFFFEF2F2))
+                                : fieldBg,
                             border: OutlineInputBorder(
+                              borderRadius: BorderRadius.circular(10),
                               borderSide: BorderSide(
-                                color: isHighRiskDetected ? const Color(0xFFDC2626) : const Color(0xFF0F172A),
+                                color: isHighRiskDetected ? const Color(0xFFDC2626) : fieldBorder,
                                 width: isHighRiskDetected ? 2.5 : 2.0,
                               ),
                             ),
                             enabledBorder: OutlineInputBorder(
+                              borderRadius: BorderRadius.circular(10),
                               borderSide: BorderSide(
-                                color: isHighRiskDetected ? const Color(0xFFDC2626) : const Color(0xFFCBD5E1),
+                                color: isHighRiskDetected ? const Color(0xFFDC2626) : fieldBorder,
                                 width: isHighRiskDetected ? 2.5 : 1.8,
                               ),
                             ),
                             focusedBorder: OutlineInputBorder(
+                              borderRadius: BorderRadius.circular(10),
                               borderSide: BorderSide(
-                                color: isHighRiskDetected ? const Color(0xFFDC2626) : const Color(0xFF0F172A),
-                                width: isHighRiskDetected ? 2.8 : 2.2,
+                                color: isHighRiskDetected
+                                    ? const Color(0xFFDC2626)
+                                    : (isDark ? const Color(0xFF38BDF8) : const Color(0xFF0F172A)),
+                                width: 2.5,
                               ),
                             ),
                           ),
@@ -1010,7 +1046,7 @@ class _MedicationDashboardScreenState extends State<MedicationDashboardScreen> {
                           const SizedBox(height: 8),
                           Container(
                             decoration: BoxDecoration(
-                              color: const Color(0xFFF8FAFC),
+                              color: containerBg,
                               borderRadius: BorderRadius.circular(12),
                               border: Border.all(
                                 color: const Color(0xFF0284C7),
@@ -1045,16 +1081,16 @@ class _MedicationDashboardScreenState extends State<MedicationDashboardScreen> {
                                       ),
                                       Text(
                                         '${liveSuggestions.length} found',
-                                        style: const TextStyle(
+                                        style: TextStyle(
                                           fontSize: 11,
                                           fontWeight: FontWeight.w700,
-                                          color: Color(0xFF64748B),
+                                          color: subtitleColor,
                                         ),
                                       ),
                                     ],
                                   ),
                                 ),
-                                const Divider(height: 1, thickness: 1, color: Color(0xFFE2E8F0)),
+                                Divider(height: 1, thickness: 1, color: isDark ? const Color(0xFF334155) : const Color(0xFFE2E8F0)),
                                 ...liveSuggestions.map((suggestion) {
                                   final iconData = suggestion.isHighRisk
                                       ? Icons.warning_amber_rounded
@@ -1093,8 +1129,8 @@ class _MedicationDashboardScreenState extends State<MedicationDashboardScreen> {
                                                           fontSize: 14,
                                                           fontWeight: FontWeight.w800,
                                                           color: suggestion.isHighRisk
-                                                              ? const Color(0xFFB91C1C)
-                                                              : const Color(0xFF0F172A),
+                                                              ? const Color(0xFFEF4444)
+                                                              : fieldText,
                                                         ),
                                                       ),
                                                     ),
@@ -1122,12 +1158,12 @@ class _MedicationDashboardScreenState extends State<MedicationDashboardScreen> {
                                                 const SizedBox(height: 2),
                                                 Text(
                                                   suggestion.subtitle != null
-                                                      ? '${suggestion.subtitle} â€¢ ${suggestion.category} (${suggestion.defaultDosage ?? ""})'
-                                                      : '${suggestion.category} â€¢ ${suggestion.defaultDosage ?? ""}',
-                                                  style: const TextStyle(
+                                                      ? '${suggestion.subtitle} • ${suggestion.category} (${suggestion.defaultDosage ?? ""})'
+                                                      : '${suggestion.category} • ${suggestion.defaultDosage ?? ""}',
+                                                  style: TextStyle(
                                                     fontSize: 11.5,
                                                     fontWeight: FontWeight.w600,
-                                                    color: Color(0xFF64748B),
+                                                    color: subtitleColor,
                                                   ),
                                                 ),
                                               ],
@@ -1145,7 +1181,7 @@ class _MedicationDashboardScreenState extends State<MedicationDashboardScreen> {
                         ],
                         const SizedBox(height: 14),
 
-                        // INDIVIDUAL FIELDS: Dosage Amount & Medicine Form/Unit
+                        // Numerical Dosage + Flexible Medicine Form Row
                         Row(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
@@ -1156,13 +1192,30 @@ class _MedicationDashboardScreenState extends State<MedicationDashboardScreen> {
                                 minLines: 1,
                                 maxLines: 2,
                                 keyboardType: TextInputType.text,
-                                style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
-                                decoration: const InputDecoration(
+                                style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: fieldText),
+                                decoration: InputDecoration(
                                   labelText: 'Dosage Amount',
                                   hintText: 'e.g. 500, 10, 1',
-                                  labelStyle: TextStyle(fontWeight: FontWeight.w700),
-                                  border: OutlineInputBorder(borderSide: BorderSide(width: 2)),
-                                  suffixIcon: Tooltip(
+                                  labelStyle: TextStyle(fontWeight: FontWeight.w700, color: fieldLabel),
+                                  hintStyle: TextStyle(fontWeight: FontWeight.w600, color: fieldHint),
+                                  filled: true,
+                                  fillColor: fieldBg,
+                                  border: OutlineInputBorder(
+                                    borderRadius: BorderRadius.circular(10),
+                                    borderSide: BorderSide(color: fieldBorder, width: 2),
+                                  ),
+                                  enabledBorder: OutlineInputBorder(
+                                    borderRadius: BorderRadius.circular(10),
+                                    borderSide: BorderSide(color: fieldBorder, width: 1.8),
+                                  ),
+                                  focusedBorder: OutlineInputBorder(
+                                    borderRadius: BorderRadius.circular(10),
+                                    borderSide: BorderSide(
+                                      color: isDark ? const Color(0xFF38BDF8) : const Color(0xFF0F172A),
+                                      width: 2.2,
+                                    ),
+                                  ),
+                                  suffixIcon: const Tooltip(
                                     message: 'Enter the numeric quantity or strength (e.g. 500, 10, 1).',
                                     child: Icon(Icons.help_outline_rounded, color: Color(0xFF64748B), size: 20),
                                   ),
@@ -1177,13 +1230,30 @@ class _MedicationDashboardScreenState extends State<MedicationDashboardScreen> {
                                 minLines: 1,
                                 maxLines: 2,
                                 keyboardType: TextInputType.text,
-                                style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
-                                decoration: const InputDecoration(
+                                style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: fieldText),
+                                decoration: InputDecoration(
                                   labelText: 'Medicine Unit/Form',
                                   hintText: 'e.g. mg, ml, Units',
-                                  labelStyle: TextStyle(fontWeight: FontWeight.w700),
-                                  border: OutlineInputBorder(borderSide: BorderSide(width: 2)),
-                                  suffixIcon: Tooltip(
+                                  labelStyle: TextStyle(fontWeight: FontWeight.w700, color: fieldLabel),
+                                  hintStyle: TextStyle(fontWeight: FontWeight.w600, color: fieldHint),
+                                  filled: true,
+                                  fillColor: fieldBg,
+                                  border: OutlineInputBorder(
+                                    borderRadius: BorderRadius.circular(10),
+                                    borderSide: BorderSide(color: fieldBorder, width: 2),
+                                  ),
+                                  enabledBorder: OutlineInputBorder(
+                                    borderRadius: BorderRadius.circular(10),
+                                    borderSide: BorderSide(color: fieldBorder, width: 1.8),
+                                  ),
+                                  focusedBorder: OutlineInputBorder(
+                                    borderRadius: BorderRadius.circular(10),
+                                    borderSide: BorderSide(
+                                      color: isDark ? const Color(0xFF38BDF8) : const Color(0xFF0F172A),
+                                      width: 2.2,
+                                    ),
+                                  ),
+                                  suffixIcon: const Tooltip(
                                     message: 'Specify dosage unit: mg, ml, mcg, Units, Puffs, Tablets, Drops, etc.',
                                     child: Icon(Icons.help_outline_rounded, color: Color(0xFF64748B), size: 20),
                                   ),
@@ -1203,8 +1273,9 @@ class _MedicationDashboardScreenState extends State<MedicationDashboardScreen> {
                                 child: ActionChip(
                                   label: Text(u),
                                   padding: EdgeInsets.zero,
-                                  labelStyle: const TextStyle(fontSize: 11, fontWeight: FontWeight.w700),
-                                  backgroundColor: const Color(0xFFF1F5F9),
+                                  labelStyle: TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: chipText),
+                                  backgroundColor: chipBg,
+                                  side: BorderSide(color: chipBorder, width: 1),
                                   onPressed: () {
                                     setModalState(() {
                                       dosageUnitController.text = u;
@@ -1222,7 +1293,9 @@ class _MedicationDashboardScreenState extends State<MedicationDashboardScreen> {
                           Container(
                             padding: const EdgeInsets.all(12),
                             decoration: BoxDecoration(
-                              color: isHighRiskDetected ? const Color(0xFFFEF2F2) : const Color(0xFFF0F9FF),
+                              color: isHighRiskDetected
+                                  ? (isDark ? const Color(0xFF450A0A) : const Color(0xFFFEF2F2))
+                                  : (isDark ? const Color(0xFF0C4A6E) : const Color(0xFFF0F9FF)),
                               borderRadius: BorderRadius.circular(10),
                               border: Border.all(
                                 color: isHighRiskDetected ? const Color(0xFFDC2626) : const Color(0xFF0284C7),
@@ -1253,8 +1326,8 @@ class _MedicationDashboardScreenState extends State<MedicationDashboardScreen> {
                                           fontSize: 12,
                                           fontWeight: FontWeight.w900,
                                           color: isHighRiskDetected
-                                              ? const Color(0xFF991B1B)
-                                              : const Color(0xFF0369A1),
+                                              ? (isDark ? const Color(0xFFFCA5A5) : const Color(0xFF991B1B))
+                                              : (isDark ? const Color(0xFF38BDF8) : const Color(0xFF0369A1)),
                                           letterSpacing: 0.3,
                                         ),
                                       ),
@@ -1268,8 +1341,8 @@ class _MedicationDashboardScreenState extends State<MedicationDashboardScreen> {
                                     fontSize: 12,
                                     fontWeight: FontWeight.w600,
                                     color: isHighRiskDetected
-                                        ? const Color(0xFF7F1D1D)
-                                        : const Color(0xFF0C4A6E),
+                                        ? (isDark ? const Color(0xFFFEE2E2) : const Color(0xFF7F1D1D))
+                                        : (isDark ? const Color(0xFFBAE6FD) : const Color(0xFF0C4A6E)),
                                     height: 1.35,
                                   ),
                                 ),
@@ -1284,9 +1357,9 @@ class _MedicationDashboardScreenState extends State<MedicationDashboardScreen> {
                         Container(
                           padding: const EdgeInsets.all(12),
                           decoration: BoxDecoration(
-                            color: const Color(0xFFF8FAFC),
+                            color: containerBg,
                             borderRadius: BorderRadius.circular(12),
-                            border: Border.all(color: const Color(0xFF94A3B8), width: 1.8),
+                            border: Border.all(color: containerBorder, width: 1.8),
                           ),
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
@@ -1300,18 +1373,18 @@ class _MedicationDashboardScreenState extends State<MedicationDashboardScreen> {
                                 borderRadius: BorderRadius.circular(8),
                                 child: Row(
                                   children: [
-                                    const Icon(Icons.alarm_rounded, size: 20, color: Color(0xFF0F172A)),
+                                    Icon(Icons.alarm_rounded, size: 20, color: titleColor),
                                     const SizedBox(width: 8),
                                     Expanded(
                                       child: Column(
                                         crossAxisAlignment: CrossAxisAlignment.start,
                                         children: [
-                                          const Text(
+                                          Text(
                                             'Medication Schedule',
                                             style: TextStyle(
                                               fontSize: 15,
                                               fontWeight: FontWeight.w800,
-                                              color: Color(0xFF0F172A),
+                                              color: titleColor,
                                             ),
                                           ),
                                           Text(
@@ -1332,7 +1405,7 @@ class _MedicationDashboardScreenState extends State<MedicationDashboardScreen> {
                                     const SizedBox(width: 6),
                                     Icon(
                                       isScheduleExpanded ? Icons.expand_less_rounded : Icons.expand_more_rounded,
-                                      color: const Color(0xFF0F172A),
+                                      color: titleColor,
                                       size: 24,
                                     ),
                                   ],
@@ -1340,235 +1413,261 @@ class _MedicationDashboardScreenState extends State<MedicationDashboardScreen> {
                               ),
                               if (isScheduleExpanded) ...[
                                 const SizedBox(height: 10),
-                              const SizedBox(height: 10),
-                              // 3 Category Selector Tabs
-                              Row(
-                                children: [
-                                  Expanded(
-                                    child: InkWell(
-                                      onTap: () => setModalState(() => scheduleType = 'daily'),
-                                      borderRadius: BorderRadius.circular(8),
-                                      child: Container(
-                                        padding: const EdgeInsets.symmetric(vertical: 8),
-                                        decoration: BoxDecoration(
-                                          color: scheduleType == 'daily' ? const Color(0xFF0F172A) : Colors.white,
-                                          borderRadius: BorderRadius.circular(8),
-                                          border: Border.all(
-                                            color: scheduleType == 'daily' ? const Color(0xFF0F172A) : const Color(0xFFCBD5E1),
-                                            width: 1.5,
+                                // 3 Category Selector Tabs
+                                Row(
+                                  children: [
+                                    Expanded(
+                                      child: InkWell(
+                                        onTap: () => setModalState(() => scheduleType = 'daily'),
+                                        borderRadius: BorderRadius.circular(8),
+                                        child: Container(
+                                          padding: const EdgeInsets.symmetric(vertical: 8),
+                                          decoration: BoxDecoration(
+                                            color: scheduleType == 'daily'
+                                                ? (isDark ? const Color(0xFF0284C7) : const Color(0xFF0F172A))
+                                                : (isDark ? const Color(0xFF1E293B) : Colors.white),
+                                            borderRadius: BorderRadius.circular(8),
+                                            border: Border.all(
+                                              color: scheduleType == 'daily'
+                                                  ? (isDark ? const Color(0xFF0284C7) : const Color(0xFF0F172A))
+                                                  : (isDark ? const Color(0xFF334155) : const Color(0xFFCBD5E1)),
+                                              width: 1.5,
+                                            ),
+                                          ),
+                                          child: Text(
+                                            'Every 1 Day',
+                                            textAlign: TextAlign.center,
+                                            style: TextStyle(
+                                              fontSize: 12,
+                                              fontWeight: FontWeight.w800,
+                                              color: scheduleType == 'daily'
+                                                  ? Colors.white
+                                                  : (isDark ? const Color(0xFFCBD5E1) : const Color(0xFF334155)),
+                                            ),
                                           ),
                                         ),
-                                        child: Text(
-                                          'Every 1 Day',
-                                          textAlign: TextAlign.center,
-                                          style: TextStyle(
-                                            fontSize: 12,
-                                            fontWeight: FontWeight.w800,
-                                            color: scheduleType == 'daily' ? Colors.white : const Color(0xFF334155),
+                                      ),
+                                    ),
+                                    const SizedBox(width: 6),
+                                    Expanded(
+                                      child: InkWell(
+                                        onTap: () => setModalState(() => scheduleType = 'time'),
+                                        borderRadius: BorderRadius.circular(8),
+                                        child: Container(
+                                          padding: const EdgeInsets.symmetric(vertical: 8),
+                                          decoration: BoxDecoration(
+                                            color: scheduleType == 'time'
+                                                ? (isDark ? const Color(0xFF0284C7) : const Color(0xFF0F172A))
+                                                : (isDark ? const Color(0xFF1E293B) : Colors.white),
+                                            borderRadius: BorderRadius.circular(8),
+                                            border: Border.all(
+                                              color: scheduleType == 'time'
+                                                  ? (isDark ? const Color(0xFF0284C7) : const Color(0xFF0F172A))
+                                                  : (isDark ? const Color(0xFF334155) : const Color(0xFFCBD5E1)),
+                                              width: 1.5,
+                                            ),
+                                          ),
+                                          child: Text(
+                                            'Alarm Time',
+                                            textAlign: TextAlign.center,
+                                            style: TextStyle(
+                                              fontSize: 12,
+                                              fontWeight: FontWeight.w800,
+                                              color: scheduleType == 'time'
+                                                  ? Colors.white
+                                                  : (isDark ? const Color(0xFFCBD5E1) : const Color(0xFF334155)),
+                                            ),
                                           ),
                                         ),
+                                      ),
+                                    ),
+                                    const SizedBox(width: 6),
+                                    Expanded(
+                                      child: InkWell(
+                                        onTap: () => setModalState(() => scheduleType = 'interval'),
+                                        borderRadius: BorderRadius.circular(8),
+                                        child: Container(
+                                          padding: const EdgeInsets.symmetric(vertical: 8),
+                                          decoration: BoxDecoration(
+                                            color: scheduleType == 'interval'
+                                                ? (isDark ? const Color(0xFF0284C7) : const Color(0xFF0F172A))
+                                                : (isDark ? const Color(0xFF1E293B) : Colors.white),
+                                            borderRadius: BorderRadius.circular(8),
+                                            border: Border.all(
+                                              color: scheduleType == 'interval'
+                                                  ? (isDark ? const Color(0xFF0284C7) : const Color(0xFF0F172A))
+                                                  : (isDark ? const Color(0xFF334155) : const Color(0xFFCBD5E1)),
+                                              width: 1.5,
+                                            ),
+                                          ),
+                                          child: Text(
+                                            'Every X Hours',
+                                            textAlign: TextAlign.center,
+                                            style: TextStyle(
+                                              fontSize: 12,
+                                              fontWeight: FontWeight.w800,
+                                              color: scheduleType == 'interval'
+                                                  ? Colors.white
+                                                  : (isDark ? const Color(0xFFCBD5E1) : const Color(0xFF334155)),
+                                            ),
+                                          ),
+                                        ),
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                                const SizedBox(height: 12),
+
+                                if (scheduleType == 'daily') ...[
+                                  Container(
+                                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                                    margin: const EdgeInsets.only(bottom: 8),
+                                    decoration: BoxDecoration(
+                                      color: isDark ? const Color(0xFF1E293B) : const Color(0xFFEFF6FF),
+                                      borderRadius: BorderRadius.circular(6),
+                                      border: Border.all(color: isDark ? const Color(0xFF334155) : const Color(0xFFBFDBFE)),
+                                    ),
+                                    child: Text(
+                                      'Repeats once daily every 1 day (e.g. Benadryl, Cetirizine, daily vitamins). Has next-day dose button.',
+                                      style: TextStyle(
+                                        fontSize: 11.5,
+                                        fontWeight: FontWeight.w700,
+                                        color: isDark ? const Color(0xFF60A5FA) : const Color(0xFF1E40AF),
                                       ),
                                     ),
                                   ),
-                                  const SizedBox(width: 6),
-                                  Expanded(
-                                    child: InkWell(
-                                      onTap: () => setModalState(() => scheduleType = 'time'),
-                                      borderRadius: BorderRadius.circular(8),
-                                      child: Container(
-                                        padding: const EdgeInsets.symmetric(vertical: 8),
-                                        decoration: BoxDecoration(
-                                          color: scheduleType == 'time' ? const Color(0xFF0F172A) : Colors.white,
-                                          borderRadius: BorderRadius.circular(8),
-                                          border: Border.all(
-                                            color: scheduleType == 'time' ? const Color(0xFF0F172A) : const Color(0xFFCBD5E1),
-                                            width: 1.5,
-                                          ),
+                                  InkWell(
+                                    onTap: () async {
+                                      final picked = await showTimePicker(
+                                        context: ctx,
+                                        initialTime: selectedSpecificTime,
+                                        helpText: 'SELECT DAILY ALARM TIME',
+                                      );
+                                      if (picked != null) {
+                                        setModalState(() {
+                                          selectedSpecificTime = picked;
+                                        });
+                                      }
+                                    },
+                                    borderRadius: BorderRadius.circular(10),
+                                    child: Container(
+                                      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+                                      decoration: BoxDecoration(
+                                        color: isDark ? const Color(0xFF1E293B) : Colors.white,
+                                        borderRadius: BorderRadius.circular(10),
+                                        border: Border.all(
+                                          color: isDark ? const Color(0xFF334155) : const Color(0xFF0F172A),
+                                          width: 1.8,
                                         ),
-                                        child: Text(
-                                          'Alarm Time',
-                                          textAlign: TextAlign.center,
-                                          style: TextStyle(
-                                            fontSize: 12,
-                                            fontWeight: FontWeight.w800,
-                                            color: scheduleType == 'time' ? Colors.white : const Color(0xFF334155),
+                                      ),
+                                      child: Row(
+                                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                                        children: [
+                                          Text(
+                                            'Daily Alarm Time:',
+                                            style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w700, color: titleColor),
                                           ),
-                                        ),
+                                          Row(
+                                            mainAxisSize: MainAxisSize.min,
+                                            children: [
+                                              Icon(Icons.access_time_filled, size: 18, color: isDark ? const Color(0xFF38BDF8) : const Color(0xFF0F172A)),
+                                              const SizedBox(width: 6),
+                                              Text(
+                                                formatClockTime(selectedSpecificTime),
+                                                style: TextStyle(
+                                                  fontSize: 15,
+                                                  fontWeight: FontWeight.w900,
+                                                  color: isDark ? const Color(0xFF38BDF8) : const Color(0xFF0F172A),
+                                                ),
+                                              ),
+                                            ],
+                                          ),
+                                        ],
                                       ),
                                     ),
                                   ),
-                                  const SizedBox(width: 6),
-                                  Expanded(
-                                    child: InkWell(
-                                      onTap: () => setModalState(() => scheduleType = 'interval'),
-                                      borderRadius: BorderRadius.circular(8),
-                                      child: Container(
-                                        padding: const EdgeInsets.symmetric(vertical: 8),
-                                        decoration: BoxDecoration(
-                                          color: scheduleType == 'interval' ? const Color(0xFF0F172A) : Colors.white,
-                                          borderRadius: BorderRadius.circular(8),
-                                          border: Border.all(
-                                            color: scheduleType == 'interval' ? const Color(0xFF0F172A) : const Color(0xFFCBD5E1),
-                                            width: 1.5,
-                                          ),
-                                        ),
-                                        child: Text(
-                                          'Every X Hours',
-                                          textAlign: TextAlign.center,
-                                          style: TextStyle(
-                                            fontSize: 12,
-                                            fontWeight: FontWeight.w800,
-                                            color: scheduleType == 'interval' ? Colors.white : const Color(0xFF334155),
-                                          ),
+                                ] else if (scheduleType == 'time') ...[
+                                  // Exact Alarm Time Picker
+                                  InkWell(
+                                    onTap: () async {
+                                      final picked = await showTimePicker(
+                                        context: ctx,
+                                        initialTime: selectedSpecificTime,
+                                        helpText: 'SELECT ALARM TIME',
+                                      );
+                                      if (picked != null) {
+                                        setModalState(() {
+                                          selectedSpecificTime = picked;
+                                        });
+                                      }
+                                    },
+                                    borderRadius: BorderRadius.circular(10),
+                                    child: Container(
+                                      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+                                      decoration: BoxDecoration(
+                                        color: isDark ? const Color(0xFF1E293B) : Colors.white,
+                                        borderRadius: BorderRadius.circular(10),
+                                        border: Border.all(
+                                          color: isDark ? const Color(0xFF334155) : const Color(0xFF0F172A),
+                                          width: 1.8,
                                         ),
                                       ),
+                                      child: Row(
+                                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                                        children: [
+                                          Text(
+                                            'Alarm Clock Time:',
+                                            style: TextStyle(fontSize: 14, fontWeight: FontWeight.w700, color: titleColor),
+                                          ),
+                                          Row(
+                                            children: [
+                                              Icon(Icons.access_time_filled, size: 18, color: isDark ? const Color(0xFF38BDF8) : const Color(0xFF0F172A)),
+                                              const SizedBox(width: 6),
+                                              Text(
+                                                formatClockTime(selectedSpecificTime),
+                                                style: TextStyle(
+                                                  fontSize: 16,
+                                                  fontWeight: FontWeight.w900,
+                                                  color: isDark ? const Color(0xFF38BDF8) : const Color(0xFF0F172A),
+                                                ),
+                                              ),
+                                            ],
+                                          ),
+                                        ],
+                                      ),
                                     ),
+                                  ),
+                                ] else ...[
+                                  // Interval Options: Every 2h, 4h, 6h, 8h, 12h
+                                  Wrap(
+                                    spacing: 8,
+                                    runSpacing: 6,
+                                    children: [2, 4, 6, 8, 12].map((hours) {
+                                      final isSelected = selectedIntervalHours == hours;
+                                      return ChoiceChip(
+                                        label: Text('Every $hours Hours'),
+                                        selected: isSelected,
+                                        onSelected: (val) {
+                                          if (val) {
+                                            setModalState(() => selectedIntervalHours = hours);
+                                          }
+                                        },
+                                        selectedColor: isDark ? const Color(0xFF0284C7) : const Color(0xFF0F172A),
+                                        backgroundColor: isDark ? const Color(0xFF1E293B) : Colors.white,
+                                        side: BorderSide(
+                                          color: isSelected
+                                              ? (isDark ? const Color(0xFF38BDF8) : const Color(0xFF0F172A))
+                                              : (isDark ? const Color(0xFF334155) : const Color(0xFFCBD5E1)),
+                                        ),
+                                        labelStyle: TextStyle(
+                                          color: isSelected ? Colors.white : (isDark ? const Color(0xFFCBD5E1) : const Color(0xFF0F172A)),
+                                          fontWeight: FontWeight.w800,
+                                        ),
+                                      );
+                                    }).toList(),
                                   ),
                                 ],
-                              ),
-                              const SizedBox(height: 12),
-
-                              if (scheduleType == 'daily') ...[
-                                Container(
-                                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-                                  margin: const EdgeInsets.only(bottom: 8),
-                                  decoration: BoxDecoration(
-                                    color: const Color(0xFFEFF6FF),
-                                    borderRadius: BorderRadius.circular(6),
-                                    border: Border.all(color: const Color(0xFFBFDBFE)),
-                                  ),
-                                  child: const Text(
-                                    'Repeats once daily every 1 day (e.g. Benadryl, Cetirizine, daily vitamins). Has next-day dose button.',
-                                    style: TextStyle(
-                                      fontSize: 11.5,
-                                      fontWeight: FontWeight.w700,
-                                      color: Color(0xFF1E40AF),
-                                    ),
-                                  ),
-                                ),
-                                InkWell(
-                                  onTap: () async {
-                                    final picked = await showTimePicker(
-                                      context: ctx,
-                                      initialTime: selectedSpecificTime,
-                                      helpText: 'SELECT DAILY ALARM TIME',
-                                    );
-                                    if (picked != null) {
-                                      setModalState(() {
-                                        selectedSpecificTime = picked;
-                                      });
-                                    }
-                                  },
-                                  borderRadius: BorderRadius.circular(10),
-                                  child: Container(
-                                    padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-                                    decoration: BoxDecoration(
-                                      color: Colors.white,
-                                      borderRadius: BorderRadius.circular(10),
-                                      border: Border.all(color: const Color(0xFF0F172A), width: 1.8),
-                                    ),
-                                    child: Row(
-                                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                                      children: [
-                                        const Expanded(
-                                          child: Text(
-                                            'Daily Alarm Time:',
-                                            style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w700),
-                                          ),
-                                        ),
-                                        Row(
-                                          mainAxisSize: MainAxisSize.min,
-                                          children: [
-                                            const Icon(Icons.access_time_filled, size: 18, color: Color(0xFF0F172A)),
-                                            const SizedBox(width: 6),
-                                            Text(
-                                              formatClockTime(selectedSpecificTime),
-                                              style: const TextStyle(
-                                                fontSize: 15,
-                                                fontWeight: FontWeight.w900,
-                                                color: Color(0xFF0F172A),
-                                              ),
-                                            ),
-                                          ],
-                                        ),
-                                      ],
-                                    ),
-                                  ),
-                                ),
-                              ] else if (scheduleType == 'time') ...[
-                                // Exact Alarm Time Picker
-                                InkWell(
-                                  onTap: () async {
-                                    final picked = await showTimePicker(
-                                      context: ctx,
-                                      initialTime: selectedSpecificTime,
-                                      helpText: 'SELECT ALARM TIME',
-                                    );
-                                    if (picked != null) {
-                                      setModalState(() {
-                                        selectedSpecificTime = picked;
-                                      });
-                                    }
-                                  },
-                                  borderRadius: BorderRadius.circular(10),
-                                  child: Container(
-                                    padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-                                    decoration: BoxDecoration(
-                                      color: Colors.white,
-                                      borderRadius: BorderRadius.circular(10),
-                                      border: Border.all(color: const Color(0xFF0F172A), width: 1.8),
-                                    ),
-                                    child: Row(
-                                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                                      children: [
-                                        const Text(
-                                          'Alarm Clock Time:',
-                                          style: TextStyle(fontSize: 14, fontWeight: FontWeight.w700),
-                                        ),
-                                        Row(
-                                          children: [
-                                            const Icon(Icons.access_time_filled, size: 18, color: Color(0xFF0F172A)),
-                                            const SizedBox(width: 6),
-                                            Text(
-                                              formatClockTime(selectedSpecificTime),
-                                              style: const TextStyle(
-                                                fontSize: 16,
-                                                fontWeight: FontWeight.w900,
-                                                color: Color(0xFF0F172A),
-                                              ),
-                                            ),
-                                          ],
-                                        ),
-                                      ],
-                                    ),
-                                  ),
-                                ),
-                              ] else ...[
-                                // Interval Options: Every 2h, 4h, 6h, 8h, 12h
-                                Wrap(
-                                  spacing: 8,
-                                  runSpacing: 6,
-                                  children: [2, 4, 6, 8, 12].map((hours) {
-                                    final isSelected = selectedIntervalHours == hours;
-                                    return ChoiceChip(
-                                      label: Text('Every $hours Hours'),
-                                      selected: isSelected,
-                                      onSelected: (val) {
-                                        if (val) {
-                                          setModalState(() => selectedIntervalHours = hours);
-                                        }
-                                      },
-                                      selectedColor: const Color(0xFF0F172A),
-                                      backgroundColor: Colors.white,
-                                      labelStyle: TextStyle(
-                                        color: isSelected ? Colors.white : const Color(0xFF0F172A),
-                                        fontWeight: FontWeight.w800,
-                                      ),
-                                    );
-                                  }).toList(),
-                                ),
                               ],
-                             ],
                             ],
                           ),
                         ),
@@ -1580,12 +1679,29 @@ class _MedicationDashboardScreenState extends State<MedicationDashboardScreen> {
                           minLines: 2,
                           maxLines: 5,
                           keyboardType: TextInputType.multiline,
-                          style: const TextStyle(fontSize: 15, fontWeight: FontWeight.bold),
-                          decoration: const InputDecoration(
+                          style: TextStyle(fontSize: 15, fontWeight: FontWeight.bold, color: fieldText),
+                          decoration: InputDecoration(
                             labelText: 'Instructions (e.g. Take with warm water after food)',
-                            labelStyle: TextStyle(fontWeight: FontWeight.w700),
-                            border: OutlineInputBorder(borderSide: BorderSide(width: 2)),
-                            suffixIcon: Tooltip(
+                            labelStyle: TextStyle(fontWeight: FontWeight.w700, color: fieldLabel),
+                            hintStyle: TextStyle(fontWeight: FontWeight.w600, color: fieldHint),
+                            filled: true,
+                            fillColor: fieldBg,
+                            border: OutlineInputBorder(
+                              borderRadius: BorderRadius.circular(10),
+                              borderSide: BorderSide(color: fieldBorder, width: 2),
+                            ),
+                            enabledBorder: OutlineInputBorder(
+                              borderRadius: BorderRadius.circular(10),
+                              borderSide: BorderSide(color: fieldBorder, width: 1.8),
+                            ),
+                            focusedBorder: OutlineInputBorder(
+                              borderRadius: BorderRadius.circular(10),
+                              borderSide: BorderSide(
+                                color: isDark ? const Color(0xFF38BDF8) : const Color(0xFF0F172A),
+                                width: 2.2,
+                              ),
+                            ),
+                            suffixIcon: const Tooltip(
                               message: 'Special instructions: e.g. take with food, drink water, or take at bedtime.',
                               child: Icon(Icons.help_outline_rounded, color: Color(0xFF64748B), size: 20),
                             ),
@@ -1598,21 +1714,21 @@ class _MedicationDashboardScreenState extends State<MedicationDashboardScreen> {
                           Container(
                             padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
                             decoration: BoxDecoration(
-                              color: const Color(0xFFFEE2E2),
+                              color: isDark ? const Color(0xFF450A0A) : const Color(0xFFFEE2E2),
                               borderRadius: BorderRadius.circular(8),
                               border: Border.all(color: const Color(0xFFDC2626), width: 1.5),
                             ),
-                            child: const Row(
+                            child: Row(
                               children: [
-                                Icon(Icons.warning_amber_rounded, color: Color(0xFFDC2626), size: 20),
-                                SizedBox(width: 8),
+                                const Icon(Icons.warning_amber_rounded, color: Color(0xFFDC2626), size: 20),
+                                const SizedBox(width: 8),
                                 Expanded(
                                   child: Text(
                                     'HIGH-RISK DRUG: Emergency overdose safety warning automatically populated.',
                                     style: TextStyle(
                                       fontSize: 12,
                                       fontWeight: FontWeight.w800,
-                                      color: Color(0xFF991B1B),
+                                      color: isDark ? const Color(0xFFFCA5A5) : const Color(0xFF991B1B),
                                     ),
                                   ),
                                 ),
@@ -1631,7 +1747,9 @@ class _MedicationDashboardScreenState extends State<MedicationDashboardScreen> {
                           style: TextStyle(
                             fontSize: 14,
                             fontWeight: FontWeight.w700,
-                            color: isHighRiskDetected ? const Color(0xFF991B1B) : const Color(0xFF0F172A),
+                            color: isHighRiskDetected
+                                ? (isDark ? const Color(0xFFFCA5A5) : const Color(0xFF991B1B))
+                                : fieldText,
                           ),
                           decoration: InputDecoration(
                             labelText: isHighRiskDetected
@@ -1639,8 +1757,9 @@ class _MedicationDashboardScreenState extends State<MedicationDashboardScreen> {
                                 : 'Emergency Safety Info (Optional)',
                             labelStyle: TextStyle(
                               fontWeight: FontWeight.w800,
-                              color: isHighRiskDetected ? const Color(0xFFDC2626) : const Color(0xFF334155),
+                              color: isHighRiskDetected ? const Color(0xFFDC2626) : fieldLabel,
                             ),
+                            hintStyle: TextStyle(fontWeight: FontWeight.w600, color: fieldHint),
                             suffixIcon: Tooltip(
                               message: 'Critical safety information, maximum safe daily limit, or overdose warning signs.',
                               child: Icon(
@@ -1649,18 +1768,31 @@ class _MedicationDashboardScreenState extends State<MedicationDashboardScreen> {
                                 size: 20,
                               ),
                             ),
-                            filled: isHighRiskDetected,
-                            fillColor: isHighRiskDetected ? const Color(0xFFFFF1F2) : Colors.white,
+                            filled: true,
+                            fillColor: isHighRiskDetected
+                                ? (isDark ? const Color(0xFF450A0A) : const Color(0xFFFFF1F2))
+                                : fieldBg,
                             border: OutlineInputBorder(
+                              borderRadius: BorderRadius.circular(10),
                               borderSide: BorderSide(
-                                color: isHighRiskDetected ? const Color(0xFFDC2626) : const Color(0xFFCBD5E1),
+                                color: isHighRiskDetected ? const Color(0xFFDC2626) : fieldBorder,
                                 width: 2,
                               ),
                             ),
                             enabledBorder: OutlineInputBorder(
+                              borderRadius: BorderRadius.circular(10),
                               borderSide: BorderSide(
-                                color: isHighRiskDetected ? const Color(0xFFDC2626) : const Color(0xFFCBD5E1),
+                                color: isHighRiskDetected ? const Color(0xFFDC2626) : fieldBorder,
                                 width: 1.8,
+                              ),
+                            ),
+                            focusedBorder: OutlineInputBorder(
+                              borderRadius: BorderRadius.circular(10),
+                              borderSide: BorderSide(
+                                color: isHighRiskDetected
+                                    ? const Color(0xFFDC2626)
+                                    : (isDark ? const Color(0xFF38BDF8) : const Color(0xFF0F172A)),
+                                width: 2.2,
                               ),
                             ),
                           ),
@@ -1680,20 +1812,21 @@ class _MedicationDashboardScreenState extends State<MedicationDashboardScreen> {
                                 await showDialog<void>(
                                   context: ctx,
                                   builder: (alertCtx) => AlertDialog(
+                                    backgroundColor: dialogBg,
                                     shape: RoundedRectangleBorder(
                                       borderRadius: BorderRadius.circular(16),
                                       side: const BorderSide(color: Color(0xFFDC2626), width: 2),
                                     ),
-                                    title: const Row(
+                                    title: Row(
                                       children: [
-                                        Icon(Icons.error_outline_rounded, color: Color(0xFFDC2626), size: 28),
-                                        SizedBox(width: 8),
+                                        const Icon(Icons.error_outline_rounded, color: Color(0xFFDC2626), size: 28),
+                                        const SizedBox(width: 8),
                                         Expanded(
                                           child: Text(
                                             'Not a Medicine',
                                             style: TextStyle(
                                               fontWeight: FontWeight.w900,
-                                              color: Color(0xFF0F172A),
+                                              color: titleColor,
                                               fontSize: 18,
                                             ),
                                           ),
@@ -1703,17 +1836,17 @@ class _MedicationDashboardScreenState extends State<MedicationDashboardScreen> {
                                     content: Text(
                                       validation.errorMessage ??
                                           '"$name" is not recognized as a medicine or pharmaceutical product. MedRemind is exclusively for medications, inhalers, patches, injections, and medical drops.\n\nPlease enter a recognized medication name.',
-                                      style: const TextStyle(
+                                      style: TextStyle(
                                         fontSize: 14.5,
                                         fontWeight: FontWeight.w600,
-                                        color: Color(0xFF334155),
+                                        color: isDark ? const Color(0xFFCBD5E1) : const Color(0xFF334155),
                                         height: 1.4,
                                       ),
                                     ),
                                     actions: [
                                       ElevatedButton(
                                         style: ElevatedButton.styleFrom(
-                                          backgroundColor: const Color(0xFF0F172A),
+                                          backgroundColor: primaryBtnBg,
                                           foregroundColor: Colors.white,
                                           shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
                                         ),
@@ -1756,7 +1889,7 @@ class _MedicationDashboardScreenState extends State<MedicationDashboardScreen> {
                               await _loadMedications();
                             },
                             style: ElevatedButton.styleFrom(
-                              backgroundColor: const Color(0xFF0F172A),
+                              backgroundColor: primaryBtnBg,
                               foregroundColor: Colors.white,
                               shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
                             ),
@@ -1973,24 +2106,6 @@ class _MedicationDashboardScreenState extends State<MedicationDashboardScreen> {
                   ),
                   const Divider(color: Color(0xFF1E293B), height: 1),
                   ListTile(
-                    leading: const Icon(Icons.medical_services_outlined, color: Color(0xFFEF4444)),
-                    title: const Text(
-                      'Emergency Profile (ICE)',
-                      style: TextStyle(color: Colors.white, fontWeight: FontWeight.w800, fontSize: 15),
-                    ),
-                    subtitle: const Text(
-                      'Allergies, conditions, and contacts',
-                      style: TextStyle(color: Color(0xFF94A3B8), fontSize: 12),
-                    ),
-                    onTap: () {
-                      Navigator.of(context).pop();
-                      Navigator.of(context).push(
-                        MaterialPageRoute(builder: (_) => const EmergencyInfoScreen()),
-                      );
-                    },
-                  ),
-                  const Divider(color: Color(0xFF1E293B), height: 1),
-                  ListTile(
                     leading: Icon(
                       _notificationMode == 'vibrate_only' ? Icons.vibration_rounded : Icons.volume_up_rounded,
                       color: _notificationMode == 'vibrate_only' ? Colors.amberAccent : const Color(0xFF38BDF8),
@@ -2062,13 +2177,16 @@ class _MedicationDashboardScreenState extends State<MedicationDashboardScreen> {
 
   /// High-contrast Search Bar for current scheduled medications with Help Tooltip
   Widget _buildSearchBar() {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
     return Container(
       margin: const EdgeInsets.fromLTRB(12, 10, 12, 4),
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: isDark ? const Color(0xFF1E293B) : Colors.white,
         borderRadius: BorderRadius.circular(12),
         border: Border.all(
-          color: _searchQuery.isNotEmpty ? const Color(0xFF0284C7) : const Color(0xFFCBD5E1),
+          color: _searchQuery.isNotEmpty
+              ? const Color(0xFF0284C7)
+              : (isDark ? const Color(0xFF334155) : const Color(0xFFCBD5E1)),
           width: 1.8,
         ),
         boxShadow: const [
@@ -2086,17 +2204,17 @@ class _MedicationDashboardScreenState extends State<MedicationDashboardScreen> {
             _searchQuery = val;
           });
         },
-        style: const TextStyle(
+        style: TextStyle(
           fontSize: 15,
           fontWeight: FontWeight.w700,
-          color: Color(0xFF0F172A),
+          color: isDark ? Colors.white : const Color(0xFF0F172A),
         ),
         decoration: InputDecoration(
           hintText: 'Search scheduled medications...',
-          hintStyle: const TextStyle(
+          hintStyle: TextStyle(
             fontSize: 14,
             fontWeight: FontWeight.w600,
-            color: Color(0xFF94A3B8),
+            color: isDark ? const Color(0xFF64748B) : const Color(0xFF94A3B8),
           ),
           prefixIcon: const Icon(Icons.search_rounded, color: Color(0xFF0284C7)),
           suffixIcon: Row(
@@ -2104,18 +2222,18 @@ class _MedicationDashboardScreenState extends State<MedicationDashboardScreen> {
             children: [
               if (_searchQuery.isNotEmpty)
                 IconButton(
-                  icon: const Icon(Icons.clear_rounded, size: 20, color: Color(0xFF64748B)),
+                  icon: Icon(Icons.clear_rounded, size: 20, color: isDark ? const Color(0xFF94A3B8) : const Color(0xFF64748B)),
                   tooltip: 'Clear Search',
                   onPressed: () {
                     _searchController.clear();
                     setState(() => _searchQuery = '');
                   },
                 ),
-              const Tooltip(
+              Tooltip(
                 message: 'Search your schedule by medication name, dosage, delivery form, or notes.',
                 child: Padding(
-                  padding: EdgeInsets.only(right: 12.0),
-                  child: Icon(Icons.help_outline_rounded, size: 20, color: Color(0xFF64748B)),
+                  padding: const EdgeInsets.only(right: 12.0),
+                  child: Icon(Icons.help_outline_rounded, size: 20, color: isDark ? const Color(0xFF94A3B8) : const Color(0xFF64748B)),
                 ),
               ),
             ],
@@ -2129,15 +2247,16 @@ class _MedicationDashboardScreenState extends State<MedicationDashboardScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
     final progress = _totalCount == 0 ? 0.0 : _takenCount / _totalCount;
     final filtered = _filteredMedications;
 
     return Scaffold(
       key: _scaffoldKey,
       drawer: _buildHamburgerDrawer(),
-      backgroundColor: const Color(0xFFF1F5F9),
+      backgroundColor: isDark ? const Color(0xFF0F172A) : const Color(0xFFF1F5F9),
       appBar: AppBar(
-        backgroundColor: const Color(0xFF0F172A),
+        backgroundColor: isDark ? const Color(0xFF1E293B) : const Color(0xFF0F172A),
         foregroundColor: Colors.white,
         elevation: 3,
         toolbarHeight: 62,
@@ -2176,7 +2295,7 @@ class _MedicationDashboardScreenState extends State<MedicationDashboardScreen> {
       ),
       floatingActionButton: FloatingActionButton.extended(
         onPressed: _showAddMedicationDialog,
-        backgroundColor: const Color(0xFF0F172A),
+        backgroundColor: isDark ? const Color(0xFF0284C7) : const Color(0xFF0F172A),
         foregroundColor: Colors.white,
         icon: const Icon(Icons.add, size: 28),
         label: const Text(
@@ -2227,10 +2346,10 @@ class _MedicationDashboardScreenState extends State<MedicationDashboardScreen> {
                                 _searchQuery.isNotEmpty
                                     ? 'No Medications Matching "$_searchQuery"'
                                     : 'No Medications in this View',
-                                style: const TextStyle(
+                                style: TextStyle(
                                   fontSize: 20,
                                   fontWeight: FontWeight.w800,
-                                  color: Color(0xFF0F172A),
+                                  color: isDark ? Colors.white : const Color(0xFF0F172A),
                                 ),
                                 textAlign: TextAlign.center,
                               ),
@@ -2241,7 +2360,7 @@ class _MedicationDashboardScreenState extends State<MedicationDashboardScreen> {
                                     : 'Tap "+ ADD MEDICATION" below to add a reminder to your device.',
                                 style: TextStyle(
                                   fontSize: 15,
-                                  color: Colors.grey.shade700,
+                                  color: isDark ? const Color(0xFF94A3B8) : Colors.grey.shade700,
                                   fontWeight: FontWeight.w500,
                                 ),
                                 textAlign: TextAlign.center,
@@ -2526,6 +2645,7 @@ class _MedicationDashboardScreenState extends State<MedicationDashboardScreen> {
   }
 
   Widget _buildFilterChip(String label, MedicationFilter filter, {bool isWarningChip = false}) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
     final isSelected = _currentFilter == filter;
 
     Color bg;
@@ -2538,14 +2658,18 @@ class _MedicationDashboardScreenState extends State<MedicationDashboardScreen> {
         border = const Color(0xFF991B1B);
         text = Colors.white;
       } else {
-        bg = const Color(0xFF0F172A);
-        border = Colors.black;
+        bg = isDark ? const Color(0xFF0284C7) : const Color(0xFF0F172A);
+        border = isDark ? const Color(0xFF38BDF8) : Colors.black;
         text = Colors.white;
       }
     } else {
-      bg = Colors.white;
-      border = isWarningChip ? const Color(0xFFF87171) : const Color(0xFFCBD5E1);
-      text = isWarningChip ? const Color(0xFFB91C1C) : const Color(0xFF334155);
+      bg = isDark ? const Color(0xFF1E293B) : Colors.white;
+      border = isWarningChip
+          ? const Color(0xFFF87171)
+          : (isDark ? const Color(0xFF334155) : const Color(0xFFCBD5E1));
+      text = isWarningChip
+          ? (isDark ? const Color(0xFFF87171) : const Color(0xFFB91C1C))
+          : (isDark ? const Color(0xFFCBD5E1) : const Color(0xFF334155));
     }
 
     return InkWell(
