@@ -598,7 +598,10 @@ class _TodaysProgressScreenState extends State<TodaysProgressScreen> {
                   ),
                 ),
                 const SizedBox(height: 2),
-                Row(
+                Wrap(
+                  spacing: 6,
+                  runSpacing: 3,
+                  crossAxisAlignment: WrapCrossAlignment.center,
                   children: [
                     Text(
                       med.dosage,
@@ -608,7 +611,6 @@ class _TodaysProgressScreenState extends State<TodaysProgressScreen> {
                         color: Color(0xFF0284C7),
                       ),
                     ),
-                    const SizedBox(width: 8),
                     Container(
                       padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1.5),
                       decoration: BoxDecoration(

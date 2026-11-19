@@ -205,14 +205,15 @@ class _MedicationCardState extends State<MedicationCard> {
 
                 const SizedBox(height: 8),
 
-                // Bottom Row: Scheduled Time Window + Sync Status + Snooze & Skip Actions
-                Row(
-                  children: [
-                    // High-contrast Scheduled Time Badge
-                    Container(
+                // Bottom Section: Scheduled Time Window + Sync Status + Snooze & Skip Actions
+                // Built adaptively with LayoutBuilder to prevent overflow on small phone screens (e.g. 320-360dp)
+                // or when scheduled time has long text such as 'Every 1 Day (8:00 AM)'
+                LayoutBuilder(
+                  builder: (context, constraints) {
+                    final timeBadge = Container(
                       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
                       decoration: BoxDecoration(
-                        color: const Color(0xFF0F172A),
+                        color: isDark ? const Color(0xFF0F172A) : const Color(0xFF0F172A),
                         borderRadius: BorderRadius.circular(6),
                       ),
                       child: Row(
@@ -228,95 +229,163 @@ class _MedicationCardState extends State<MedicationCard> {
                             medication.scheduledTime,
                             style: const TextStyle(
                               color: Colors.white,
-                              fontSize: 12.5,
+                              fontSize: 12,
                               fontWeight: FontWeight.w800,
                               letterSpacing: 0.2,
                             ),
                           ),
                         ],
                       ),
-                    ),
-                    const SizedBox(width: 6),
-                    _buildSyncStatusBadge(),
-                    if (isTaken) ...[
-                      const SizedBox(width: 6),
-                      Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
+                    );
+
+                    final completedBadge = Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
+                      decoration: BoxDecoration(
+                        color: isDark ? const Color(0xFF064E3B) : const Color(0xFFDCFCE7),
+                        borderRadius: BorderRadius.circular(5),
+                        border: Border.all(
+                          color: isDark ? const Color(0xFF059669) : const Color(0xFF16A34A),
+                          width: 1,
+                        ),
+                      ),
+                      child: Text(
+                        'COMPLETED',
+                        style: TextStyle(
+                          color: isDark ? const Color(0xFF86EFAC) : const Color(0xFF15803D),
+                          fontSize: 10.5,
+                          fontWeight: FontWeight.w900,
+                        ),
+                      ),
+                    );
+
+                    final snoozeButton = InkWell(
+                      onTap: widget.onSnooze,
+                      borderRadius: BorderRadius.circular(6),
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
                         decoration: BoxDecoration(
-                          color: const Color(0xFFDCFCE7),
-                          borderRadius: BorderRadius.circular(5),
-                          border: Border.all(color: const Color(0xFF16A34A), width: 1),
-                        ),
-                        child: const Text(
-                          'COMPLETED',
-                          style: TextStyle(
-                            color: Color(0xFF15803D),
-                            fontSize: 10.5,
-                            fontWeight: FontWeight.w900,
+                          color: isDark ? const Color(0xFF78350F).withValues(alpha: 0.4) : const Color(0xFFFEF3C7),
+                          borderRadius: BorderRadius.circular(6),
+                          border: Border.all(
+                            color: const Color(0xFFD97706),
+                            width: 1,
                           ),
+                        ),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Icon(
+                              Icons.snooze_rounded,
+                              size: 14,
+                              color: isDark ? const Color(0xFFFCD34D) : const Color(0xFFB45309),
+                            ),
+                            const SizedBox(width: 3),
+                            Text(
+                              'Snooze',
+                              style: TextStyle(
+                                fontSize: 11,
+                                fontWeight: FontWeight.w800,
+                                color: isDark ? const Color(0xFFFCD34D) : const Color(0xFFB45309),
+                              ),
+                            ),
+                          ],
                         ),
                       ),
-                    ],
-                    const Spacer(),
-                    // Quick Action Buttons: Snooze & Skip
-                    if (!isTaken) ...[
-                      InkWell(
-                        onTap: widget.onSnooze,
-                        borderRadius: BorderRadius.circular(6),
-                        child: Container(
-                          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-                          decoration: BoxDecoration(
-                            color: const Color(0xFFFEF3C7),
-                            borderRadius: BorderRadius.circular(6),
-                            border: Border.all(color: const Color(0xFFD97706), width: 1),
+                    );
+
+                    final skipButton = InkWell(
+                      onTap: widget.onSkip,
+                      borderRadius: BorderRadius.circular(6),
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                        decoration: BoxDecoration(
+                          color: isDark ? const Color(0xFF334155) : const Color(0xFFF1F5F9),
+                          borderRadius: BorderRadius.circular(6),
+                          border: Border.all(
+                            color: isDark ? const Color(0xFF475569) : const Color(0xFF94A3B8),
+                            width: 1,
                           ),
-                          child: const Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              Icon(Icons.snooze_rounded, size: 14, color: Color(0xFFB45309)),
-                              SizedBox(width: 3),
-                              Text(
-                                'Snooze',
-                                style: TextStyle(
-                                  fontSize: 11,
-                                  fontWeight: FontWeight.w800,
-                                  color: Color(0xFFB45309),
-                                ),
+                        ),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Icon(
+                              Icons.close_rounded,
+                              size: 14,
+                              color: isDark ? const Color(0xFFCBD5E1) : const Color(0xFF64748B),
+                            ),
+                            const SizedBox(width: 3),
+                            Text(
+                              'Skip (X)',
+                              style: TextStyle(
+                                fontSize: 11,
+                                fontWeight: FontWeight.w800,
+                                color: isDark ? const Color(0xFFCBD5E1) : const Color(0xFF475569),
                               ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    );
+
+                    // When taken, wrap the badges to prevent overflow on small screens
+                    if (isTaken) {
+                      return Wrap(
+                        spacing: 6,
+                        runSpacing: 4,
+                        crossAxisAlignment: WrapCrossAlignment.center,
+                        children: [
+                          timeBadge,
+                          _buildSyncStatusBadge(),
+                          completedBadge,
+                        ],
+                      );
+                    }
+
+                    // For untaken medications: Check if screen width or schedule length causes a single row to overflow.
+                    // If schedule string is long (e.g. 'Every 1 Day (8:00 AM)') or width is compact (< 360),
+                    // format cleanly with schedule on row 1 and snooze/skip actions on row 2.
+                    final isCompact = constraints.maxWidth < 360 || medication.scheduledTime.length > 10;
+
+                    if (isCompact) {
+                      return Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Wrap(
+                            spacing: 6,
+                            runSpacing: 4,
+                            crossAxisAlignment: WrapCrossAlignment.center,
+                            children: [
+                              timeBadge,
+                              _buildSyncStatusBadge(),
                             ],
                           ),
-                        ),
-                      ),
-                      const SizedBox(width: 6),
-                      InkWell(
-                        onTap: widget.onSkip,
-                        borderRadius: BorderRadius.circular(6),
-                        child: Container(
-                          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-                          decoration: BoxDecoration(
-                            color: const Color(0xFFF1F5F9),
-                            borderRadius: BorderRadius.circular(6),
-                            border: Border.all(color: const Color(0xFF94A3B8), width: 1),
-                          ),
-                          child: const Row(
-                            mainAxisSize: MainAxisSize.min,
+                          const SizedBox(height: 8),
+                          Row(
+                            mainAxisAlignment: MainAxisAlignment.end,
                             children: [
-                              Icon(Icons.close_rounded, size: 14, color: Color(0xFF64748B)),
-                              SizedBox(width: 3),
-                              Text(
-                                'Skip (X)',
-                                style: TextStyle(
-                                  fontSize: 11,
-                                  fontWeight: FontWeight.w800,
-                                  color: Color(0xFF475569),
-                                ),
-                              ),
+                              snoozeButton,
+                              const SizedBox(width: 6),
+                              skipButton,
                             ],
                           ),
-                        ),
-                      ),
-                    ],
-                  ],
+                        ],
+                      );
+                    }
+
+                    // On wider screens with short schedules (e.g. '8:00 AM'), layout in a single line with Spacer
+                    return Row(
+                      children: [
+                        timeBadge,
+                        const SizedBox(width: 6),
+                        _buildSyncStatusBadge(),
+                        const Spacer(),
+                        snoozeButton,
+                        const SizedBox(width: 6),
+                        skipButton,
+                      ],
+                    );
+                  },
                 ),
 
                 // Collapsible instructions
@@ -547,23 +616,24 @@ class _MedicationCardState extends State<MedicationCard> {
 
   /// Offline Sync status indicator (Local storage readiness)
   Widget _buildSyncStatusBadge() {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
     if (widget.medication.isSynced) {
       return Container(
         padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 3),
         decoration: BoxDecoration(
-          color: const Color(0xFFDCFCE7),
+          color: isDark ? const Color(0xFF064E3B).withValues(alpha: 0.4) : const Color(0xFFDCFCE7),
           borderRadius: BorderRadius.circular(5),
-          border: Border.all(color: const Color(0xFF16A34A), width: 1),
+          border: Border.all(color: isDark ? const Color(0xFF059669) : const Color(0xFF16A34A), width: 1),
         ),
-        child: const Row(
+        child: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Icon(Icons.cloud_done, size: 12, color: Color(0xFF16A34A)),
-            SizedBox(width: 4),
+            Icon(Icons.cloud_done, size: 12, color: isDark ? const Color(0xFF86EFAC) : const Color(0xFF16A34A)),
+            const SizedBox(width: 4),
             Text(
               'Synced',
               style: TextStyle(
-                color: Color(0xFF15803D),
+                color: isDark ? const Color(0xFF86EFAC) : const Color(0xFF15803D),
                 fontSize: 10.5,
                 fontWeight: FontWeight.bold,
               ),
@@ -575,19 +645,19 @@ class _MedicationCardState extends State<MedicationCard> {
       return Container(
         padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 3),
         decoration: BoxDecoration(
-          color: const Color(0xFFFEF3C7),
+          color: isDark ? const Color(0xFF78350F).withValues(alpha: 0.4) : const Color(0xFFFEF3C7),
           borderRadius: BorderRadius.circular(5),
           border: Border.all(color: const Color(0xFFD97706), width: 1),
         ),
-        child: const Row(
+        child: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Icon(Icons.cloud_off, size: 12, color: Color(0xFFD97706)),
-            SizedBox(width: 4),
+            Icon(Icons.cloud_off, size: 12, color: isDark ? const Color(0xFFFCD34D) : const Color(0xFFD97706)),
+            const SizedBox(width: 4),
             Text(
               'Offline',
               style: TextStyle(
-                color: Color(0xFFB45309),
+                color: isDark ? const Color(0xFFFCD34D) : const Color(0xFFB45309),
                 fontSize: 10.5,
                 fontWeight: FontWeight.bold,
               ),
