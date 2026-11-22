@@ -350,6 +350,32 @@ class DatabaseHelper {
     );
   }
 
+  /// Upserts a medication fetched from Firebase Cloud Firestore directly into SQLite
+  /// with `isSynced = 1` (true) while preserving its remote `updatedAt` timestamp.
+  Future<int> upsertSyncedMedication(Medication medication) async {
+    final db = await database;
+    final map = medication.toMap();
+    map[columnIsSynced] = 1;
+
+    final result = await db.insert(
+      tableMedications,
+      map,
+      conflictAlgorithm: ConflictAlgorithm.replace,
+    );
+
+    try {
+      if (medication.isTaken) {
+        await NotificationService.instance.cancelMedicationAlarm(medication.id);
+      } else {
+        await NotificationService.instance.scheduleMedicationAlarm(
+          medication.copyWith(isSynced: true),
+        );
+      }
+    } catch (_) {}
+
+    return result;
+  }
+
   /// Fetches the glasses of water drunk for a given date (defaults to today 'YYYY-MM-DD').
   Future<int> getHydrationGlasses({String? date}) async {
     final db = await database;
@@ -545,51 +571,37 @@ class DatabaseHelper {
   }
 
   // ==========================================
-  // App Settings / Notification Mode Methods
+  // App Settings Key-Value Methods
   // ==========================================
 
-  /// Gets the current notification mode ('sound' vs 'vibrate_only').
-  /// Defaults to 'sound' mode.
-  Future<String> getNotificationMode() async {
+  /// Reads a string setting by key from SQLite `app_settings`.
+  Future<String?> getAppSetting(String key) async {
     final db = await database;
     await _ensureAppSettingsTable(db);
-
     final List<Map<String, dynamic>> maps = await db.query(
       tableAppSettings,
       where: '$columnSettingKey = ?',
-      whereArgs: ['notification_mode'],
+      whereArgs: [key],
       limit: 1,
     );
-
     if (maps.isNotEmpty) {
-      return (maps.first[columnSettingValue] as String?) ?? 'sound';
+      return maps.first[columnSettingValue] as String?;
     }
-    return 'sound';
+    return null;
   }
 
-  /// Sets and persists the notification mode ('sound' vs 'vibrate_only').
-  Future<void> setNotificationMode(String mode) async {
+  /// Saves a string setting by key into SQLite `app_settings`.
+  Future<void> setAppSetting(String key, String value) async {
     final db = await database;
     await _ensureAppSettingsTable(db);
-
     await db.insert(
       tableAppSettings,
       {
-        columnSettingKey: 'notification_mode',
-        columnSettingValue: mode,
+        columnSettingKey: key,
+        columnSettingValue: value,
       },
       conflictAlgorithm: ConflictAlgorithm.replace,
     );
-
-    // Reschedule all active medication alarms using the new channel
-    final medications = await getAllMedications();
-    for (final med in medications) {
-      if (!med.isTaken) {
-        try {
-          await NotificationService.instance.scheduleMedicationAlarm(med);
-        } catch (_) {}
-      }
-    }
   }
 
   // ==========================================

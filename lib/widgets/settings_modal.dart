@@ -1,8 +1,7 @@
 import 'package:flutter/material.dart';
-import '../services/notification_service.dart';
 import '../services/theme_controller.dart';
 
-/// Modal dialog providing app settings: Dark/Light Mode and Font Size Adjustment
+/// Modal dialog providing app settings: Dark/Light Mode, Color Theme Palette, and Font Size Adjustment
 class SettingsModal extends StatelessWidget {
   const SettingsModal({super.key});
 
@@ -13,21 +12,23 @@ class SettingsModal extends StatelessWidget {
       builder: (context, _) {
         final isDark = ThemeController.instance.isDarkMode;
         final fontScale = ThemeController.instance.fontScale;
+        final palette = ThemeController.instance.palette;
+        final selectedColorTheme = ThemeController.instance.colorTheme;
 
         return AlertDialog(
-          backgroundColor: isDark ? const Color(0xFF0F172A) : Colors.white,
+          backgroundColor: palette.surfaceCard(isDark),
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(20),
             side: BorderSide(
-              color: isDark ? const Color(0xFF334155) : const Color(0xFF0F172A),
-              width: 2,
+              color: palette.border(isDark),
+              width: 1.8,
             ),
           ),
           title: Row(
             children: [
               Icon(
                 Icons.settings_rounded,
-                color: isDark ? const Color(0xFF38BDF8) : const Color(0xFF0F172A),
+                color: palette.primary(isDark),
                 size: 26,
               ),
               const SizedBox(width: 10),
@@ -36,167 +37,186 @@ class SettingsModal extends StatelessWidget {
                 style: TextStyle(
                   fontWeight: FontWeight.w900,
                   fontSize: 20,
-                  color: isDark ? Colors.white : const Color(0xFF0F172A),
+                  color: palette.textPrimary(isDark),
                 ),
               ),
             ],
           ),
-          content: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              // 1. Theme Option (Light / Dark)
-              Text(
-                'APPEARANCE',
-                style: TextStyle(
-                  fontSize: 12,
-                  fontWeight: FontWeight.w900,
-                  letterSpacing: 1.0,
-                  color: isDark ? const Color(0xFF38BDF8) : const Color(0xFF64748B),
-                ),
-              ),
-              const SizedBox(height: 8),
-              Row(
-                children: [
-                  Expanded(
-                    child: OutlinedButton.icon(
-                      onPressed: () => ThemeController.instance.setThemeMode(ThemeMode.light),
-                      style: OutlinedButton.styleFrom(
-                        backgroundColor: !isDark ? const Color(0xFF0F172A) : Colors.transparent,
-                        foregroundColor: !isDark ? Colors.white : Colors.grey,
-                        side: BorderSide(
-                          color: !isDark ? const Color(0xFF0F172A) : Colors.grey.shade700,
-                          width: 1.8,
-                        ),
-                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-                      ),
-                      icon: const Icon(Icons.light_mode_rounded, size: 18),
-                      label: const Text('Light', style: TextStyle(fontWeight: FontWeight.w800)),
-                    ),
+          content: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                // 1. Theme Mode Option (Light / Dark)
+                Text(
+                  'APPEARANCE',
+                  style: TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w900,
+                    letterSpacing: 1.0,
+                    color: palette.primary(isDark),
                   ),
-                  const SizedBox(width: 10),
-                  Expanded(
-                    child: OutlinedButton.icon(
-                      onPressed: () => ThemeController.instance.setThemeMode(ThemeMode.dark),
-                      style: OutlinedButton.styleFrom(
-                        backgroundColor: isDark ? const Color(0xFF38BDF8) : Colors.transparent,
-                        foregroundColor: isDark ? const Color(0xFF0F172A) : Colors.grey,
-                        side: BorderSide(
-                          color: isDark ? const Color(0xFF38BDF8) : Colors.grey.shade400,
-                          width: 1.8,
+                ),
+                const SizedBox(height: 8),
+                Row(
+                  children: [
+                    Expanded(
+                      child: OutlinedButton.icon(
+                        onPressed: () => ThemeController.instance.setThemeMode(ThemeMode.light),
+                        style: OutlinedButton.styleFrom(
+                          backgroundColor: !isDark ? palette.primary(false) : Colors.transparent,
+                          foregroundColor: !isDark ? palette.onPrimary(false) : palette.textSecondary(isDark),
+                          side: BorderSide(
+                            color: !isDark ? palette.primary(false) : palette.border(isDark),
+                            width: 1.8,
+                          ),
+                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
                         ),
-                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                        icon: const Icon(Icons.light_mode_rounded, size: 18),
+                        label: const Text('Light', style: TextStyle(fontWeight: FontWeight.w800)),
                       ),
-                      icon: const Icon(Icons.dark_mode_rounded, size: 18),
-                      label: const Text('Dark', style: TextStyle(fontWeight: FontWeight.w800)),
                     ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: OutlinedButton.icon(
+                        onPressed: () => ThemeController.instance.setThemeMode(ThemeMode.dark),
+                        style: OutlinedButton.styleFrom(
+                          backgroundColor: isDark ? palette.primary(true) : Colors.transparent,
+                          foregroundColor: isDark ? palette.onPrimary(true) : palette.textSecondary(isDark),
+                          side: BorderSide(
+                            color: isDark ? palette.primary(true) : palette.border(isDark),
+                            width: 1.8,
+                          ),
+                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                        ),
+                        icon: const Icon(Icons.dark_mode_rounded, size: 18),
+                        label: const Text('Dark', style: TextStyle(fontWeight: FontWeight.w800)),
+                      ),
+                    ),
+                  ],
+                ),
+
+                const SizedBox(height: 20),
+
+                // 2. Color Theme Palette Selector (Works seamlessly in both Light and Dark Mode)
+                Text(
+                  'COLOR THEME',
+                  style: TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w900,
+                    letterSpacing: 1.0,
+                    color: palette.primary(isDark),
                   ),
-                ],
-              ),
-
-              const SizedBox(height: 20),
-
-              // 2. Font Size Option
-              Text(
-                'TEXT ACCESSIBILITY & SIZE',
-                style: TextStyle(
-                  fontSize: 12,
-                  fontWeight: FontWeight.w900,
-                  letterSpacing: 1.0,
-                  color: isDark ? const Color(0xFF38BDF8) : const Color(0xFF64748B),
                 ),
-              ),
-              const SizedBox(height: 8),
-              Row(
-                children: [
-                  _buildFontButton('Normal', 1.0, fontScale, isDark),
-                  const SizedBox(width: 8),
-                  _buildFontButton('Large', 1.15, fontScale, isDark),
-                  const SizedBox(width: 8),
-                  _buildFontButton('X-Large', 1.30, fontScale, isDark),
-                ],
-              ),
-
-              const SizedBox(height: 20),
-
-              // 3. Timezone & Alarm Verification
-              Text(
-                'DEVICE ALARM & TIMEZONE TEST',
-                style: TextStyle(
-                  fontSize: 12,
-                  fontWeight: FontWeight.w900,
-                  letterSpacing: 1.0,
-                  color: isDark ? const Color(0xFF38BDF8) : const Color(0xFF64748B),
+                const SizedBox(height: 4),
+                Text(
+                  'Choose a soft color palette (adapts automatically in Dark Mode)',
+                  style: TextStyle(
+                    fontSize: 11.5,
+                    fontWeight: FontWeight.w600,
+                    color: palette.textSecondary(isDark),
+                  ),
                 ),
-              ),
-              const SizedBox(height: 8),
-              Row(
-                children: [
-                  Expanded(
-                    child: OutlinedButton.icon(
-                      onPressed: () async {
-                        await NotificationService.instance.scheduleTestAlarm(seconds: 10);
-                        if (context.mounted) {
-                          ScaffoldMessenger.of(context).showSnackBar(
-                            const SnackBar(
-                              backgroundColor: Color(0xFF0F172A),
-                              content: Text(
-                                '⏰ Test alarm scheduled for 10 seconds! Lock your phone to test.',
-                                style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold),
+                const SizedBox(height: 10),
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: AppThemePalette.allPalettes.values.map((option) {
+                    final isSelected = selectedColorTheme == option.theme;
+                    return InkWell(
+                      onTap: () => ThemeController.instance.setColorTheme(option.theme),
+                      borderRadius: BorderRadius.circular(12),
+                      child: AnimatedContainer(
+                        duration: const Duration(milliseconds: 200),
+                        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+                        decoration: BoxDecoration(
+                          color: isSelected
+                              ? option.accentSoft(isDark)
+                              : (isDark ? Colors.white.withValues(alpha: 0.04) : const Color(0xFFF8FAFC)),
+                          borderRadius: BorderRadius.circular(12),
+                          border: Border.all(
+                            color: isSelected ? option.primary(isDark) : palette.border(isDark),
+                            width: isSelected ? 2.2 : 1.2,
+                          ),
+                        ),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            // Paired color swatch circles matching the Coolors palette
+                            Container(
+                              width: 16,
+                              height: 16,
+                              decoration: BoxDecoration(
+                                color: option.swatchLight,
+                                shape: BoxShape.circle,
+                                border: Border.all(color: Colors.white, width: 1.5),
                               ),
-                              duration: Duration(seconds: 4),
                             ),
-                          );
-                        }
-                      },
-                      style: OutlinedButton.styleFrom(
-                        foregroundColor: isDark ? Colors.white : const Color(0xFF0F172A),
-                        side: BorderSide(
-                          color: isDark ? const Color(0xFF38BDF8) : const Color(0xFF0F172A),
-                          width: 1.5,
+                            Transform.translate(
+                              offset: const Offset(-5, 0),
+                              child: Container(
+                                width: 16,
+                                height: 16,
+                                decoration: BoxDecoration(
+                                  color: option.swatchDeep,
+                                  shape: BoxShape.circle,
+                                  border: Border.all(color: Colors.white, width: 1.5),
+                                ),
+                              ),
+                            ),
+                            const SizedBox(width: 2),
+                            Text(
+                              option.name,
+                              style: TextStyle(
+                                fontSize: 12.5,
+                                fontWeight: isSelected ? FontWeight.w900 : FontWeight.w700,
+                                color: isSelected
+                                    ? option.primary(isDark)
+                                    : palette.textPrimary(isDark),
+                              ),
+                            ),
+                            if (isSelected) ...[
+                              const SizedBox(width: 4),
+                              Icon(Icons.check_circle_rounded, size: 15, color: option.primary(isDark)),
+                            ],
+                          ],
                         ),
-                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-                        padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 8),
                       ),
-                      icon: const Icon(Icons.timer_outlined, size: 16),
-                      label: const Text(
-                        'Test Alarm (10s)',
-                        style: TextStyle(fontSize: 12, fontWeight: FontWeight.w800),
-                      ),
-                    ),
+                    );
+                  }).toList(),
+                ),
+
+                const SizedBox(height: 20),
+
+                // 3. Font Size Option
+                Text(
+                  'TEXT ACCESSIBILITY & SIZE',
+                  style: TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w900,
+                    letterSpacing: 1.0,
+                    color: palette.primary(isDark),
                   ),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: OutlinedButton.icon(
-                      onPressed: () async {
-                        await NotificationService.instance.showTestNotification();
-                      },
-                      style: OutlinedButton.styleFrom(
-                        foregroundColor: isDark ? Colors.white : const Color(0xFF0F172A),
-                        side: BorderSide(
-                          color: isDark ? Colors.white38 : const Color(0xFF94A3B8),
-                          width: 1.5,
-                        ),
-                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-                        padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 8),
-                      ),
-                      icon: const Icon(Icons.notifications_active_outlined, size: 16),
-                      label: const Text(
-                        'Test Sound Now',
-                        style: TextStyle(fontSize: 12, fontWeight: FontWeight.w800),
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-            ],
+                ),
+                const SizedBox(height: 8),
+                Row(
+                  children: [
+                    _buildFontButton('Normal', 1.0, fontScale, isDark, palette),
+                    const SizedBox(width: 8),
+                    _buildFontButton('Large', 1.15, fontScale, isDark, palette),
+                    const SizedBox(width: 8),
+                    _buildFontButton('X-Large', 1.30, fontScale, isDark, palette),
+                  ],
+                ),
+              ],
+            ),
           ),
           actions: [
             ElevatedButton(
               onPressed: () => Navigator.of(context).pop(),
               style: ElevatedButton.styleFrom(
-                backgroundColor: isDark ? const Color(0xFF38BDF8) : const Color(0xFF0F172A),
-                foregroundColor: isDark ? const Color(0xFF0F172A) : Colors.white,
+                backgroundColor: palette.primary(isDark),
+                foregroundColor: palette.onPrimary(isDark),
                 shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
               ),
               child: const Text('DONE', style: TextStyle(fontWeight: FontWeight.w900)),
@@ -207,7 +227,13 @@ class SettingsModal extends StatelessWidget {
     );
   }
 
-  Widget _buildFontButton(String label, double scale, double currentScale, bool isDark) {
+  Widget _buildFontButton(
+    String label,
+    double scale,
+    double currentScale,
+    bool isDark,
+    AppThemePalette palette,
+  ) {
     final isSelected = (currentScale - scale).abs() < 0.05;
 
     return Expanded(
@@ -217,14 +243,10 @@ class SettingsModal extends StatelessWidget {
         child: Container(
           padding: const EdgeInsets.symmetric(vertical: 10),
           decoration: BoxDecoration(
-            color: isSelected
-                ? (isDark ? const Color(0xFF38BDF8) : const Color(0xFF0F172A))
-                : Colors.transparent,
+            color: isSelected ? palette.primary(isDark) : Colors.transparent,
             borderRadius: BorderRadius.circular(8),
             border: Border.all(
-              color: isSelected
-                  ? (isDark ? const Color(0xFF38BDF8) : const Color(0xFF0F172A))
-                  : (isDark ? Colors.grey.shade700 : Colors.grey.shade300),
+              color: isSelected ? palette.primary(isDark) : palette.border(isDark),
               width: 1.5,
             ),
           ),
@@ -235,8 +257,8 @@ class SettingsModal extends StatelessWidget {
               fontSize: 13,
               fontWeight: FontWeight.w800,
               color: isSelected
-                  ? (isDark ? const Color(0xFF0F172A) : Colors.white)
-                  : (isDark ? Colors.white70 : const Color(0xFF334155)),
+                  ? palette.onPrimary(isDark)
+                  : palette.textSecondary(isDark),
             ),
           ),
         ),

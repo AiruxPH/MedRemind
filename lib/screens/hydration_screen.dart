@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import '../database/database_helper.dart';
+import '../services/theme_controller.dart';
 
 /// Senior-Friendly, High-Contrast Hydration Screen.
 /// Features a massive visual counter for an 8-glass daily target,
@@ -145,15 +146,17 @@ class _HydrationScreenState extends State<HydrationScreen> {
     final int totalMl = _glassesDrunk * _mlPerGlass;
     final int targetMl = _targetGlasses * _mlPerGlass;
     final isDark = Theme.of(context).brightness == Brightness.dark;
+    final palette = ThemeController.instance.palette;
+    final Color activeColor = goalMet ? const Color(0xFF50B99B) : palette.primary(isDark);
 
     return Scaffold(
-      backgroundColor: isDark ? const Color(0xFF0F172A) : const Color(0xFFF8FAFC),
+      backgroundColor: palette.scaffoldBg(isDark),
       appBar: AppBar(
-        backgroundColor: isDark ? const Color(0xFF1E293B) : const Color(0xFF0F172A),
-        foregroundColor: Colors.white,
-        elevation: 4,
+        backgroundColor: palette.appBarBg(isDark),
+        foregroundColor: palette.appBarFg(isDark),
+        elevation: 1,
         toolbarHeight: 70,
-        title: const Column(
+        title: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Text(
@@ -162,13 +165,14 @@ class _HydrationScreenState extends State<HydrationScreen> {
                 fontSize: 24,
                 fontWeight: FontWeight.w900,
                 letterSpacing: 0.5,
+                color: palette.appBarFg(isDark),
               ),
             ),
             Text(
               'Offline 8-Glass Daily Goal',
               style: TextStyle(
                 fontSize: 14,
-                color: Color(0xFF94A3B8),
+                color: palette.appBarSubtitle(isDark),
                 fontWeight: FontWeight.w600,
               ),
             ),
@@ -176,9 +180,9 @@ class _HydrationScreenState extends State<HydrationScreen> {
         ),
       ),
       body: _isLoading
-          ? const Center(
+          ? Center(
               child: CircularProgressIndicator(
-                color: Color(0xFF0284C7),
+                color: palette.primary(isDark),
               ),
             )
           : SafeArea(
@@ -188,7 +192,7 @@ class _HydrationScreenState extends State<HydrationScreen> {
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
                     // 1. TOP REMINDER CONTROLLER CARD
-                    _buildReminderControllerCard(isDark),
+                    _buildReminderControllerCard(isDark, palette),
 
                     const SizedBox(height: 18),
 
@@ -196,16 +200,16 @@ class _HydrationScreenState extends State<HydrationScreen> {
                     Container(
                       padding: const EdgeInsets.symmetric(vertical: 24, horizontal: 16),
                       decoration: BoxDecoration(
-                        color: isDark ? const Color(0xFF1E293B) : Colors.white,
+                        color: palette.surfaceCard(isDark),
                         borderRadius: BorderRadius.circular(24),
                         border: Border.all(
-                          color: goalMet ? const Color(0xFF16A34A) : const Color(0xFF0284C7),
-                          width: 3.5,
+                          color: activeColor,
+                          width: 2.5,
                         ),
                         boxShadow: [
                           BoxShadow(
-                            color: Colors.black.withValues(alpha: isDark ? 0.3 : 0.08),
-                            blurRadius: 14,
+                            color: Colors.black.withValues(alpha: isDark ? 0.25 : 0.06),
+                            blurRadius: 12,
                             offset: const Offset(0, 4),
                           ),
                         ],
@@ -218,12 +222,12 @@ class _HydrationScreenState extends State<HydrationScreen> {
                             padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
                             decoration: BoxDecoration(
                               color: goalMet
-                                  ? (isDark ? const Color(0xFF064E3B) : const Color(0xFFDCFCE7))
-                                  : (isDark ? const Color(0xFF0C4A6E) : const Color(0xFFE0F2FE)),
+                                  ? (isDark ? const Color(0xFF1D362F) : const Color(0xFFE5F6F0))
+                                  : palette.accentSoft(isDark),
                               borderRadius: BorderRadius.circular(20),
                               border: Border.all(
-                                color: goalMet ? const Color(0xFF16A34A) : const Color(0xFF0284C7),
-                                width: 2,
+                                color: activeColor,
+                                width: 1.8,
                               ),
                             ),
                             child: Text(
@@ -232,9 +236,7 @@ class _HydrationScreenState extends State<HydrationScreen> {
                                 fontSize: 13,
                                 fontWeight: FontWeight.w900,
                                 letterSpacing: 0.8,
-                                color: goalMet
-                                    ? (isDark ? const Color(0xFF86EFAC) : const Color(0xFF15803D))
-                                    : (isDark ? const Color(0xFF38BDF8) : const Color(0xFF0284C7)),
+                                color: activeColor,
                               ),
                             ),
                           ),
@@ -248,7 +250,7 @@ class _HydrationScreenState extends State<HydrationScreen> {
                               fontSize: 104,
                               height: 1.0,
                               fontWeight: FontWeight.w900,
-                              color: goalMet ? const Color(0xFF16A34A) : const Color(0xFF0284C7),
+                              color: activeColor,
                               letterSpacing: -2,
                             ),
                           ),
@@ -260,7 +262,7 @@ class _HydrationScreenState extends State<HydrationScreen> {
                             style: TextStyle(
                               fontSize: 20,
                               fontWeight: FontWeight.w800,
-                              color: isDark ? Colors.white : const Color(0xFF1E293B),
+                              color: palette.textPrimary(isDark),
                             ),
                           ),
 
@@ -271,7 +273,7 @@ class _HydrationScreenState extends State<HydrationScreen> {
                             style: TextStyle(
                               fontSize: 15,
                               fontWeight: FontWeight.w700,
-                              color: isDark ? const Color(0xFF94A3B8) : const Color(0xFF64748B),
+                              color: palette.textSecondary(isDark),
                             ),
                           ),
 
@@ -283,10 +285,8 @@ class _HydrationScreenState extends State<HydrationScreen> {
                             child: LinearProgressIndicator(
                               value: progress,
                               minHeight: 20,
-                              backgroundColor: isDark ? const Color(0xFF334155) : const Color(0xFFE2E8F0),
-                              valueColor: AlwaysStoppedAnimation<Color>(
-                                goalMet ? const Color(0xFF16A34A) : const Color(0xFF0284C7),
-                              ),
+                              backgroundColor: palette.border(isDark),
+                              valueColor: AlwaysStoppedAnimation<Color>(activeColor),
                             ),
                           ),
 
@@ -304,21 +304,21 @@ class _HydrationScreenState extends State<HydrationScreen> {
                                 height: 44,
                                 decoration: BoxDecoration(
                                   color: isDrank
-                                      ? const Color(0xFF0284C7)
-                                      : (isDark ? const Color(0xFF0F172A) : const Color(0xFFF1F5F9)),
+                                      ? palette.primary(isDark)
+                                      : palette.scaffoldBg(isDark),
                                   borderRadius: BorderRadius.circular(12),
                                   border: Border.all(
                                     color: isDrank
-                                        ? const Color(0xFF0369A1)
-                                        : (isDark ? const Color(0xFF334155) : const Color(0xFFCBD5E1)),
-                                    width: 2.5,
+                                        ? palette.primary(isDark)
+                                        : palette.border(isDark),
+                                    width: 2.0,
                                   ),
                                 ),
                                 child: Icon(
                                   Icons.water_drop_rounded,
                                   color: isDrank
-                                      ? Colors.white
-                                      : (isDark ? const Color(0xFF475569) : const Color(0xFF94A3B8)),
+                                      ? palette.onPrimary(isDark)
+                                      : palette.textSecondary(isDark),
                                   size: 26,
                                 ),
                               );
@@ -349,12 +349,11 @@ class _HydrationScreenState extends State<HydrationScreen> {
                                 ),
                               ),
                               style: ElevatedButton.styleFrom(
-                                backgroundColor: const Color(0xFF0284C7),
-                                foregroundColor: Colors.white,
-                                elevation: 3,
+                                backgroundColor: palette.primary(isDark),
+                                foregroundColor: palette.onPrimary(isDark),
+                                elevation: 2,
                                 shape: RoundedRectangleBorder(
                                   borderRadius: BorderRadius.circular(16),
-                                  side: const BorderSide(color: Color(0xFF0369A1), width: 2),
                                 ),
                               ),
                             ),
@@ -376,9 +375,10 @@ class _HydrationScreenState extends State<HydrationScreen> {
                                 ),
                               ),
                               style: ElevatedButton.styleFrom(
-                                backgroundColor: const Color(0xFF0369A1),
-                                foregroundColor: Colors.white,
-                                elevation: 3,
+                                backgroundColor: palette.accentSoft(isDark),
+                                foregroundColor: palette.primary(isDark),
+                                elevation: 1,
+                                side: BorderSide(color: palette.primary(isDark), width: 1.8),
                                 shape: RoundedRectangleBorder(
                                   borderRadius: BorderRadius.circular(16),
                                 ),
@@ -408,10 +408,10 @@ class _HydrationScreenState extends State<HydrationScreen> {
                                 ),
                               ),
                               style: OutlinedButton.styleFrom(
-                                foregroundColor: isDark ? Colors.white : const Color(0xFF0F172A),
+                                foregroundColor: palette.textPrimary(isDark),
                                 side: BorderSide(
-                                  color: isDark ? const Color(0xFF475569) : const Color(0xFF64748B),
-                                  width: 2,
+                                  color: palette.border(isDark),
+                                  width: 1.8,
                                 ),
                                 shape: RoundedRectangleBorder(
                                   borderRadius: BorderRadius.circular(12),
@@ -435,8 +435,8 @@ class _HydrationScreenState extends State<HydrationScreen> {
                                 ),
                               ),
                               style: OutlinedButton.styleFrom(
-                                foregroundColor: const Color(0xFFDC2626),
-                                side: const BorderSide(color: Color(0xFFDC2626), width: 2),
+                                foregroundColor: const Color(0xFFDC244B),
+                                side: const BorderSide(color: Color(0xFFDC244B), width: 1.8),
                                 shape: RoundedRectangleBorder(
                                   borderRadius: BorderRadius.circular(12),
                                 ),
@@ -453,10 +453,10 @@ class _HydrationScreenState extends State<HydrationScreen> {
                     Container(
                       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
                       decoration: BoxDecoration(
-                        color: isDark ? const Color(0xFF1E293B) : const Color(0xFFF1F5F9),
+                        color: palette.surfaceCard(isDark),
                         borderRadius: BorderRadius.circular(14),
                         border: Border.all(
-                          color: isDark ? const Color(0xFF334155) : const Color(0xFFCBD5E1),
+                          color: palette.border(isDark),
                           width: 1.5,
                         ),
                       ),
@@ -466,7 +466,7 @@ class _HydrationScreenState extends State<HydrationScreen> {
                           Icon(
                             Icons.save_rounded,
                             size: 20,
-                            color: isDark ? const Color(0xFF94A3B8) : const Color(0xFF475569),
+                            color: palette.textSecondary(isDark),
                           ),
                           const SizedBox(width: 8),
                           Text(
@@ -474,7 +474,7 @@ class _HydrationScreenState extends State<HydrationScreen> {
                             style: TextStyle(
                               fontSize: 13,
                               fontWeight: FontWeight.w700,
-                              color: isDark ? const Color(0xFF94A3B8) : const Color(0xFF475569),
+                              color: palette.textSecondary(isDark),
                             ),
                           ),
                         ],
@@ -488,17 +488,15 @@ class _HydrationScreenState extends State<HydrationScreen> {
   }
 
   /// Top Reminder Scheduler Control Card
-  Widget _buildReminderControllerCard(bool isDark) {
+  Widget _buildReminderControllerCard(bool isDark, AppThemePalette palette) {
     return Container(
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
-        color: isDark ? const Color(0xFF1E293B) : Colors.white,
+        color: palette.surfaceCard(isDark),
         borderRadius: BorderRadius.circular(18),
         border: Border.all(
-          color: _remindersEnabled
-              ? const Color(0xFF0284C7)
-              : (isDark ? const Color(0xFF334155) : const Color(0xFFCBD5E1)),
-          width: 2,
+          color: _remindersEnabled ? palette.primary(isDark) : palette.border(isDark),
+          width: 1.8,
         ),
         boxShadow: [
           BoxShadow(
@@ -518,16 +516,16 @@ class _HydrationScreenState extends State<HydrationScreen> {
                 padding: const EdgeInsets.all(8),
                 decoration: BoxDecoration(
                   color: _remindersEnabled
-                      ? (isDark ? const Color(0xFF0C4A6E) : const Color(0xFFE0F2FE))
-                      : (isDark ? const Color(0xFF334155) : const Color(0xFFF1F5F9)),
+                      ? palette.accentSoft(isDark)
+                      : palette.scaffoldBg(isDark),
                   borderRadius: BorderRadius.circular(10),
                 ),
                 child: Icon(
                   Icons.alarm_on_rounded,
                   size: 24,
                   color: _remindersEnabled
-                      ? (isDark ? const Color(0xFF38BDF8) : const Color(0xFF0284C7))
-                      : (isDark ? const Color(0xFF94A3B8) : const Color(0xFF64748B)),
+                      ? palette.primary(isDark)
+                      : palette.textSecondary(isDark),
                 ),
               ),
               const SizedBox(width: 12),
@@ -540,7 +538,7 @@ class _HydrationScreenState extends State<HydrationScreen> {
                       style: TextStyle(
                         fontSize: 17,
                         fontWeight: FontWeight.w900,
-                        color: isDark ? Colors.white : const Color(0xFF0F172A),
+                        color: palette.textPrimary(isDark),
                       ),
                     ),
                     Text(
@@ -551,8 +549,8 @@ class _HydrationScreenState extends State<HydrationScreen> {
                         fontSize: 12.5,
                         fontWeight: FontWeight.w600,
                         color: _remindersEnabled
-                            ? (isDark ? const Color(0xFF38BDF8) : const Color(0xFF0369A1))
-                            : (isDark ? const Color(0xFF94A3B8) : const Color(0xFF64748B)),
+                            ? palette.primary(isDark)
+                            : palette.textSecondary(isDark),
                       ),
                     ),
                   ],
@@ -561,14 +559,14 @@ class _HydrationScreenState extends State<HydrationScreen> {
               Switch(
                 value: _remindersEnabled,
                 onChanged: _toggleReminders,
-                activeTrackColor: const Color(0xFF0284C7),
+                activeTrackColor: palette.primary(isDark),
               ),
             ],
           ),
 
           if (_remindersEnabled) ...[
             const SizedBox(height: 14),
-            Divider(height: 1, color: isDark ? const Color(0xFF334155) : const Color(0xFFF1F5F9)),
+            Divider(height: 1, color: palette.border(isDark)),
             const SizedBox(height: 12),
             Text(
               'REMINDER INTERVAL:',
@@ -576,7 +574,7 @@ class _HydrationScreenState extends State<HydrationScreen> {
                 fontSize: 11,
                 fontWeight: FontWeight.w900,
                 letterSpacing: 0.8,
-                color: isDark ? const Color(0xFF94A3B8) : const Color(0xFF64748B),
+                color: palette.textSecondary(isDark),
               ),
             ),
             const SizedBox(height: 8),
@@ -593,14 +591,14 @@ class _HydrationScreenState extends State<HydrationScreen> {
                         padding: const EdgeInsets.symmetric(vertical: 8),
                         decoration: BoxDecoration(
                           color: isSelected
-                              ? const Color(0xFF0284C7)
-                              : (isDark ? const Color(0xFF0F172A) : const Color(0xFFF8FAFC)),
+                              ? palette.primary(isDark)
+                              : palette.scaffoldBg(isDark),
                           borderRadius: BorderRadius.circular(10),
                           border: Border.all(
                             color: isSelected
-                                ? const Color(0xFF0284C7)
-                                : (isDark ? const Color(0xFF334155) : const Color(0xFFCBD5E1)),
-                            width: 1.8,
+                                ? palette.primary(isDark)
+                                : palette.border(isDark),
+                            width: 1.5,
                           ),
                         ),
                         child: Text(
@@ -610,8 +608,8 @@ class _HydrationScreenState extends State<HydrationScreen> {
                             fontSize: 12.5,
                             fontWeight: FontWeight.w900,
                             color: isSelected
-                                ? Colors.white
-                                : (isDark ? const Color(0xFFCBD5E1) : const Color(0xFF334155)),
+                                ? palette.onPrimary(isDark)
+                                : palette.textPrimary(isDark),
                           ),
                         ),
                       ),

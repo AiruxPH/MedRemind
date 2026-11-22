@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import '../models/medication.dart';
+import '../services/theme_controller.dart';
 
 /// Senior-Friendly Medication Card built strictly on Gestalt Design Principles:
 /// 
@@ -70,20 +71,21 @@ class _MedicationCardState extends State<MedicationCard> {
     final (medicineIcon, medicineTypeName) = _getMedicineTypeInfo(medication);
 
     final isDark = Theme.of(context).brightness == Brightness.dark;
+    final palette = ThemeController.instance.palette;
     // Responsive border color: Alert Crimson Red for emergency safety warnings
     final Color borderColor = hasEmergencyWarning
-        ? const Color(0xFFDC2626) // Alert Crimson Red
-        : (isTaken ? const Color(0xFF16A34A) : (isDark ? const Color(0xFF334155) : const Color(0xFFCBD5E1)));
+        ? const Color(0xFFDC244B)
+        : (isTaken ? const Color(0xFF50B99B) : palette.border(isDark));
 
     return Card(
-      elevation: isTaken ? 1.0 : 3.0,
-      shadowColor: Colors.black.withValues(alpha: 0.08),
-      color: isDark ? const Color(0xFF1E293B) : Colors.white,
+      elevation: isTaken ? 1.0 : 2.0,
+      shadowColor: Colors.black.withValues(alpha: isDark ? 0.25 : 0.06),
+      color: palette.surfaceCard(isDark),
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(16),
         side: BorderSide(
           color: borderColor,
-          width: hasEmergencyWarning ? 2.5 : 1.8,
+          width: hasEmergencyWarning ? 2.2 : 1.5,
         ),
       ),
       clipBehavior: Clip.antiAlias,
@@ -108,12 +110,12 @@ class _MedicationCardState extends State<MedicationCard> {
                       decoration: BoxDecoration(
                         color: isHighRisk
                             ? const Color(0xFFFEE2E2)
-                            : (isTaken ? const Color(0xFFDCFCE7) : const Color(0xFFF1F5F9)),
+                            : (isTaken ? const Color(0xFFE5F6F0) : palette.accentSoft(isDark)),
                         shape: BoxShape.circle,
                         border: Border.all(
                           color: isHighRisk
-                              ? const Color(0xFFDC2626)
-                              : (isTaken ? const Color(0xFF16A34A) : const Color(0xFF0F172A)),
+                              ? const Color(0xFFDC244B)
+                              : (isTaken ? const Color(0xFF50B99B) : palette.primary(isDark)),
                           width: 1.5,
                         ),
                       ),
@@ -121,8 +123,8 @@ class _MedicationCardState extends State<MedicationCard> {
                         isTaken ? Icons.check_circle_rounded : medicineIcon,
                         size: 20,
                         color: isHighRisk
-                            ? const Color(0xFFDC2626)
-                            : (isTaken ? const Color(0xFF16A34A) : const Color(0xFF0F172A)),
+                            ? const Color(0xFFDC244B)
+                            : (isTaken ? const Color(0xFF419E83) : palette.primary(isDark)),
                       ),
                     ),
                     const SizedBox(width: 10),
@@ -137,10 +139,10 @@ class _MedicationCardState extends State<MedicationCard> {
                             style: TextStyle(
                               fontSize: 17,
                               fontWeight: FontWeight.w900,
-                              color: isDark ? Colors.white : Colors.black,
+                              color: palette.textPrimary(isDark),
                               decoration: isTaken ? TextDecoration.lineThrough : null,
                               decorationThickness: 2.2,
-                              decorationColor: const Color(0xFF16A34A),
+                              decorationColor: const Color(0xFF50B99B),
                             ),
                             maxLines: 2,
                             overflow: TextOverflow.ellipsis,
@@ -154,24 +156,24 @@ class _MedicationCardState extends State<MedicationCard> {
                               Container(
                                 padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1.5),
                                 decoration: BoxDecoration(
-                                  color: isDark ? const Color(0xFF0F172A) : const Color(0xFFF1F5F9),
+                                  color: palette.scaffoldBg(isDark),
                                   borderRadius: BorderRadius.circular(4),
                                   border: Border.all(
-                                    color: isDark ? const Color(0xFF334155) : const Color(0xFFCBD5E1),
+                                    color: palette.border(isDark),
                                     width: 1,
                                   ),
                                 ),
                                 child: Row(
                                   mainAxisSize: MainAxisSize.min,
                                   children: [
-                                    Icon(medicineIcon, size: 11, color: isDark ? const Color(0xFF94A3B8) : const Color(0xFF475569)),
+                                    Icon(medicineIcon, size: 11, color: palette.textSecondary(isDark)),
                                     const SizedBox(width: 3),
                                     Text(
                                       medicineTypeName.toUpperCase(),
                                       style: TextStyle(
                                         fontSize: 9.5,
                                         fontWeight: FontWeight.w800,
-                                        color: isDark ? const Color(0xFF94A3B8) : const Color(0xFF475569),
+                                        color: palette.textSecondary(isDark),
                                       ),
                                     ),
                                   ],
@@ -182,7 +184,7 @@ class _MedicationCardState extends State<MedicationCard> {
                                 style: TextStyle(
                                   fontSize: 13.5,
                                   fontWeight: FontWeight.w800,
-                                  color: isDark ? const Color(0xFF38BDF8) : const Color(0xFF0284C7),
+                                  color: palette.primary(isDark),
                                 ),
                               ),
                             ],
@@ -213,22 +215,23 @@ class _MedicationCardState extends State<MedicationCard> {
                     final timeBadge = Container(
                       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
                       decoration: BoxDecoration(
-                        color: isDark ? const Color(0xFF0F172A) : const Color(0xFF0F172A),
+                        color: palette.accentSoft(isDark),
                         borderRadius: BorderRadius.circular(6),
+                        border: Border.all(color: palette.border(isDark), width: 1),
                       ),
                       child: Row(
                         mainAxisSize: MainAxisSize.min,
                         children: [
-                          const Icon(
+                          Icon(
                             Icons.access_time_filled,
-                            color: Colors.white,
+                            color: palette.primary(isDark),
                             size: 13,
                           ),
                           const SizedBox(width: 4),
                           Text(
                             medication.scheduledTime,
-                            style: const TextStyle(
-                              color: Colors.white,
+                            style: TextStyle(
+                              color: palette.textPrimary(isDark),
                               fontSize: 12,
                               fontWeight: FontWeight.w800,
                               letterSpacing: 0.2,
@@ -439,6 +442,11 @@ class _MedicationCardState extends State<MedicationCard> {
 
   /// Compact, senior-friendly 'Mark Taken' button + 'Took Next Day' button placed on right side of card
   Widget _buildPrimaryCheckButton(BuildContext context, bool isTaken) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final palette = ThemeController.instance.palette;
+    final Color btnBg = isTaken ? const Color(0xFF50B99B) : palette.primary(isDark);
+    final Color btnFg = isTaken ? Colors.white : palette.onPrimary(isDark);
+
     return Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.end,
@@ -448,16 +456,12 @@ class _MedicationCardState extends State<MedicationCard> {
           child: ElevatedButton(
             onPressed: widget.onToggleTaken,
             style: ElevatedButton.styleFrom(
-              backgroundColor: isTaken ? const Color(0xFF15803D) : const Color(0xFF0F172A),
-              foregroundColor: Colors.white,
-              elevation: isTaken ? 0 : 2,
+              backgroundColor: btnBg,
+              foregroundColor: btnFg,
+              elevation: isTaken ? 0 : 1,
               padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
               shape: RoundedRectangleBorder(
                 borderRadius: BorderRadius.circular(10),
-                side: BorderSide(
-                  color: isTaken ? const Color(0xFF166534) : const Color(0xFF0F172A),
-                  width: 1.8,
-                ),
               ),
             ),
             child: Row(
@@ -467,7 +471,7 @@ class _MedicationCardState extends State<MedicationCard> {
                 Icon(
                   isTaken ? Icons.check_circle_rounded : Icons.radio_button_unchecked_rounded,
                   size: 18,
-                  color: isTaken ? Colors.white : const Color(0xFF38BDF8),
+                  color: btnFg,
                 ),
                 const SizedBox(width: 6),
                 Text(
@@ -490,21 +494,20 @@ class _MedicationCardState extends State<MedicationCard> {
             child: Container(
               padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4.5),
               decoration: BoxDecoration(
-                color: const Color(0xFF0284C7),
+                color: palette.primary(isDark),
                 borderRadius: BorderRadius.circular(6),
-                border: Border.all(color: const Color(0xFF0369A1), width: 1.2),
               ),
-              child: const Row(
+              child: Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  Icon(Icons.event_available_rounded, size: 13, color: Colors.white),
-                  SizedBox(width: 4),
+                  Icon(Icons.event_available_rounded, size: 13, color: palette.onPrimary(isDark)),
+                  const SizedBox(width: 4),
                   Text(
                     'TOOK NEXT DAY (+1)',
                     style: TextStyle(
                       fontSize: 9.5,
                       fontWeight: FontWeight.w900,
-                      color: Colors.white,
+                      color: palette.onPrimary(isDark),
                       letterSpacing: 0.2,
                     ),
                   ),

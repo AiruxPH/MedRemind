@@ -4,6 +4,7 @@ import '../data/maintenance_medications.dart';
 import '../database/database_helper.dart';
 import '../models/adherence_log.dart';
 import '../models/medication.dart';
+import '../services/firebase_sync_service.dart';
 import '../services/notification_service.dart';
 import '../services/theme_controller.dart';
 import '../widgets/adherence_history_modal.dart';
@@ -12,7 +13,7 @@ import '../widgets/settings_modal.dart';
 
 /// High-Contrast, Senior-Friendly Medication Dashboard UI Screen.
 /// Fetches, updates, inserts, and deletes medication records directly via
-/// local SQLite storage using [DatabaseHelper].
+/// local SQLite storage using [DatabaseHelper] and syncs online with Firebase Firestore.
 class MedicationDashboardScreen extends StatefulWidget {
   const MedicationDashboardScreen({super.key});
 
@@ -30,7 +31,6 @@ class _MedicationDashboardScreenState extends State<MedicationDashboardScreen> {
   List<Medication> _medications = [];
   bool _isLoading = true;
   MedicationFilter _currentFilter = MedicationFilter.all;
-  String _notificationMode = 'sound'; // 'sound' vs 'vibrate_only'
 
   final TextEditingController _searchController = TextEditingController();
   String _searchQuery = '';
@@ -62,12 +62,10 @@ class _MedicationDashboardScreenState extends State<MedicationDashboardScreen> {
 
       // Fetch fresh records from SQLite table
       final list = await _dbHelper.getAllMedications();
-      final mode = await _dbHelper.getNotificationMode();
 
       if (mounted) {
         setState(() {
           _medications = list;
-          _notificationMode = mode;
           _isLoading = false;
         });
       }
@@ -1900,290 +1898,644 @@ class _MedicationDashboardScreenState extends State<MedicationDashboardScreen> {
     );
   }
 
-  /// Simulates syncing offline changes by marking records as synced in SQLite
-    /// Simulates syncing offline changes by marking records as synced in SQLite
+  /// Synchronizes local SQLite records with Firebase Cloud Firestore (if signed in with Google)
+  /// or opens the Google Sign-In & Cloud Sync dialog.
   Future<void> _syncOfflineChanges() async {
-    for (final med in _medications) {
-      if (!med.isSynced) {
-        await _dbHelper.markAsSynced(med.id);
-      }
+    final syncService = FirebaseSyncService.instance;
+
+    if (!syncService.isSignedIn) {
+      await _showGoogleCloudSyncModal();
+      return;
     }
 
+    final result = await syncService.syncAll();
     await _loadMedications();
 
     if (!mounted) return;
 
-    setState(() {
-      _isSyncSuccessExpanded = true;
-    });
+    if (result.success) {
+      setState(() {
+        _isSyncSuccessExpanded = true;
+      });
 
-    _syncTimer?.cancel();
-    _syncTimer = Timer(const Duration(seconds: 3), () {
-      if (mounted) {
-        setState(() {
-          _isSyncSuccessExpanded = false;
-        });
-      }
-    });
+      _syncTimer?.cancel();
+      _syncTimer = Timer(const Duration(seconds: 3), () {
+        if (mounted) {
+          setState(() {
+            _isSyncSuccessExpanded = false;
+          });
+        }
+      });
+    }
 
     ScaffoldMessenger.of(context).hideCurrentSnackBar();
     ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(
+      SnackBar(
         behavior: SnackBarBehavior.floating,
-        backgroundColor: Color(0xFF15803D),
-        duration: Duration(seconds: 3),
+        backgroundColor: result.success ? const Color(0xFF15803D) : const Color(0xFFDC2626),
+        duration: const Duration(seconds: 3),
         content: Text(
-          '✔ All records are up to date and backed up!',
-          style: TextStyle(fontSize: 15, fontWeight: FontWeight.bold, color: Colors.white),
+          result.message,
+          style: const TextStyle(fontSize: 14, fontWeight: FontWeight.bold, color: Colors.white),
         ),
       ),
+    );
+  }
+
+  /// Displays a dialog for Google Account Sign-In, Online Cloud Sync, and optional in-app Firebase key setup.
+  Future<void> _showGoogleCloudSyncModal() async {
+    final apiKeyCtrl = TextEditingController(
+      text: await _dbHelper.getAppSetting('firebase_api_key') ?? '',
+    );
+    final appIdCtrl = TextEditingController(
+      text: await _dbHelper.getAppSetting('firebase_app_id') ?? '',
+    );
+    final projectIdCtrl = TextEditingController(
+      text: await _dbHelper.getAppSetting('firebase_project_id') ?? '',
+    );
+    final senderIdCtrl = TextEditingController(
+      text: await _dbHelper.getAppSetting('firebase_sender_id') ?? '',
+    );
+    bool showConfigFields = false;
+    bool isWorking = false;
+    String? statusMsg;
+
+    if (!mounted) return;
+
+    await showDialog<void>(
+      context: context,
+      builder: (ctx) {
+        return StatefulBuilder(
+          builder: (dialogCtx, setModalState) {
+            final syncService = FirebaseSyncService.instance;
+            final user = syncService.currentUser;
+            final isDark = Theme.of(context).brightness == Brightness.dark;
+
+            return AlertDialog(
+              backgroundColor: isDark ? const Color(0xFF0F172A) : Colors.white,
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(20),
+                side: BorderSide(
+                  color: isDark ? const Color(0xFF334155) : const Color(0xFF0F172A),
+                  width: 2,
+                ),
+              ),
+              title: Row(
+                children: [
+                  const Icon(Icons.cloud_sync_rounded, color: Color(0xFF0284C7), size: 28),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Text(
+                      'Google Cloud Sync',
+                      style: TextStyle(
+                        fontSize: 19,
+                        fontWeight: FontWeight.w900,
+                        color: isDark ? Colors.white : const Color(0xFF0F172A),
+                      ),
+                    ),
+                  ),
+                  IconButton(
+                    onPressed: () => Navigator.of(ctx).pop(),
+                    icon: Icon(
+                      Icons.close_rounded,
+                      color: isDark ? Colors.white70 : const Color(0xFF0F172A),
+                    ),
+                  ),
+                ],
+              ),
+              content: SingleChildScrollView(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    if (user != null) ...[
+                      Container(
+                        padding: const EdgeInsets.all(12),
+                        decoration: BoxDecoration(
+                          color: const Color(0xFFF0FDF4),
+                          borderRadius: BorderRadius.circular(12),
+                          border: Border.all(color: const Color(0xFF16A34A), width: 1.5),
+                        ),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Row(
+                              children: [
+                                const Icon(Icons.verified_user_rounded, color: Color(0xFF16A34A), size: 22),
+                                const SizedBox(width: 8),
+                                Expanded(
+                                  child: Text(
+                                    user.displayName ?? 'Google Account Connected',
+                                    style: const TextStyle(
+                                      fontWeight: FontWeight.w900,
+                                      fontSize: 15,
+                                      color: Color(0xFF166534),
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                            if (user.email != null) ...[
+                              const SizedBox(height: 4),
+                              Text(
+                                user.email!,
+                                style: const TextStyle(
+                                  fontSize: 13,
+                                  fontWeight: FontWeight.w600,
+                                  color: Color(0xFF15803D),
+                                ),
+                              ),
+                            ],
+                          ],
+                        ),
+                      ),
+                      const SizedBox(height: 14),
+                      ElevatedButton.icon(
+                        onPressed: isWorking
+                            ? null
+                            : () async {
+                                setModalState(() {
+                                  isWorking = true;
+                                  statusMsg = 'Syncing with Cloud Firestore...';
+                                });
+                                final res = await syncService.syncAll();
+                                await _loadMedications();
+                                if (!ctx.mounted) return;
+                                setModalState(() {
+                                  isWorking = false;
+                                  statusMsg = res.message;
+                                });
+                                if (res.success) {
+                                  setState(() => _isSyncSuccessExpanded = true);
+                                  _syncTimer?.cancel();
+                                  _syncTimer = Timer(const Duration(seconds: 3), () {
+                                    if (mounted) setState(() => _isSyncSuccessExpanded = false);
+                                  });
+                                }
+                              },
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: const Color(0xFF16A34A),
+                          foregroundColor: Colors.white,
+                          padding: const EdgeInsets.symmetric(vertical: 13),
+                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                        ),
+                        icon: const Icon(Icons.sync_rounded),
+                        label: const Text(
+                          'SYNC NOW WITH FIREBASE',
+                          style: TextStyle(fontWeight: FontWeight.w900),
+                        ),
+                      ),
+                      const SizedBox(height: 8),
+                      OutlinedButton.icon(
+                        onPressed: isWorking
+                            ? null
+                            : () async {
+                                await syncService.signOut();
+                                setModalState(() {
+                                  statusMsg = 'Signed out of Google Account.';
+                                });
+                              },
+                        icon: const Icon(Icons.logout_rounded, size: 18),
+                        label: const Text('Sign Out'),
+                      ),
+                    ] else ...[
+                      Text(
+                        'Sign in with your Google Account to back up and synchronize your medication schedule, today\'s progress, and emergency profile online via Firebase.',
+                        style: TextStyle(
+                          fontSize: 13.5,
+                          fontWeight: FontWeight.w600,
+                          color: isDark ? const Color(0xFFCBD5E1) : const Color(0xFF334155),
+                          height: 1.35,
+                        ),
+                      ),
+                      const SizedBox(height: 14),
+                      ElevatedButton.icon(
+                        onPressed: isWorking
+                            ? null
+                            : () async {
+                                setModalState(() {
+                                  isWorking = true;
+                                  statusMsg = 'Signing in with Google...';
+                                });
+                                try {
+                                  final signedInUser = await syncService.signInWithGoogle();
+                                  await _loadMedications();
+                                  if (!ctx.mounted) return;
+                                  setModalState(() {
+                                    isWorking = false;
+                                    statusMsg = signedInUser != null
+                                        ? '✔ Signed in as ${signedInUser.email ?? signedInUser.displayName} & synced!'
+                                        : 'Google Sign-In canceled.';
+                                  });
+                                  if (signedInUser != null) {
+                                    setState(() => _isSyncSuccessExpanded = true);
+                                    _syncTimer?.cancel();
+                                    _syncTimer = Timer(const Duration(seconds: 3), () {
+                                      if (mounted) setState(() => _isSyncSuccessExpanded = false);
+                                    });
+                                  }
+                                } catch (e) {
+                                  setModalState(() {
+                                    isWorking = false;
+                                    showConfigFields = true;
+                                    statusMsg =
+                                        'Could not connect to Firebase yet. Enter your Firebase project keys below or add google-services.json.';
+                                  });
+                                }
+                              },
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: const Color(0xFF0284C7),
+                          foregroundColor: Colors.white,
+                          padding: const EdgeInsets.symmetric(vertical: 13),
+                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                        ),
+                        icon: const Icon(Icons.account_circle_rounded, size: 22),
+                        label: const Text(
+                          'SIGN IN WITH GOOGLE',
+                          style: TextStyle(fontWeight: FontWeight.w900, fontSize: 14.5),
+                        ),
+                      ),
+                    ],
+
+                    if (statusMsg != null) ...[
+                      const SizedBox(height: 12),
+                      Container(
+                        padding: const EdgeInsets.all(10),
+                        decoration: BoxDecoration(
+                          color: const Color(0xFFF1F5F9),
+                          borderRadius: BorderRadius.circular(8),
+                          border: Border.all(color: const Color(0xFF94A3B8)),
+                        ),
+                        child: Text(
+                          statusMsg!,
+                          style: const TextStyle(
+                            fontSize: 12.5,
+                            fontWeight: FontWeight.w700,
+                            color: Color(0xFF0F172A),
+                          ),
+                        ),
+                      ),
+                    ],
+
+                    const SizedBox(height: 10),
+                    TextButton.icon(
+                      onPressed: () {
+                        setModalState(() {
+                          showConfigFields = !showConfigFields;
+                        });
+                      },
+                      icon: Icon(
+                        showConfigFields ? Icons.expand_less_rounded : Icons.settings_ethernet_rounded,
+                        size: 18,
+                      ),
+                      label: Text(
+                        showConfigFields ? 'Hide Firebase Project Keys' : 'Configure Firebase Project Keys',
+                        style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w800),
+                      ),
+                    ),
+
+                    if (showConfigFields) ...[
+                      const SizedBox(height: 8),
+                      TextField(
+                        controller: apiKeyCtrl,
+                        decoration: const InputDecoration(
+                          labelText: 'Firebase Web/App API Key',
+                          hintText: 'AIzaSy...',
+                          border: OutlineInputBorder(),
+                          isDense: true,
+                        ),
+                      ),
+                      const SizedBox(height: 8),
+                      TextField(
+                        controller: projectIdCtrl,
+                        decoration: const InputDecoration(
+                          labelText: 'Firebase Project ID',
+                          hintText: 'medremind-xxxxx',
+                          border: OutlineInputBorder(),
+                          isDense: true,
+                        ),
+                      ),
+                      const SizedBox(height: 8),
+                      TextField(
+                        controller: appIdCtrl,
+                        decoration: const InputDecoration(
+                          labelText: 'Firebase App ID',
+                          hintText: '1:123456789:web:abcdef...',
+                          border: OutlineInputBorder(),
+                          isDense: true,
+                        ),
+                      ),
+                      const SizedBox(height: 8),
+                      TextField(
+                        controller: senderIdCtrl,
+                        decoration: const InputDecoration(
+                          labelText: 'Messaging Sender ID (Optional)',
+                          hintText: '123456789',
+                          border: OutlineInputBorder(),
+                          isDense: true,
+                        ),
+                      ),
+                      const SizedBox(height: 10),
+                      ElevatedButton(
+                        onPressed: () async {
+                          final ok = await syncService.saveAndInitializeConfig(
+                            apiKey: apiKeyCtrl.text,
+                            appId: appIdCtrl.text,
+                            projectId: projectIdCtrl.text,
+                            messagingSenderId: senderIdCtrl.text,
+                          );
+                          setModalState(() {
+                            statusMsg = ok
+                                ? '✔ Firebase initialized! You can now tap Sign in with Google.'
+                                : 'Please check your Firebase keys and try again.';
+                          });
+                        },
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: const Color(0xFF0F172A),
+                          foregroundColor: Colors.white,
+                        ),
+                        child: const Text('SAVE FIREBASE KEYS', style: TextStyle(fontWeight: FontWeight.w800)),
+                      ),
+                    ],
+                  ],
+                ),
+              ),
+            );
+          },
+        );
+      },
     );
   }
 
   /// Logo-only Sync button that expands for 3 seconds when sync succeeds
   Widget _buildSyncButton() {
-    return Tooltip(
-      triggerMode: TooltipTriggerMode.tap,
-      message: _isSyncSuccessExpanded
-          ? 'Synced'
-          : (_unsyncedCount > 0 ? 'Sync $_unsyncedCount offline changes' : 'All synced'),
-      child: InkWell(
-        onTap: _syncOfflineChanges,
-        borderRadius: BorderRadius.circular(8),
-        child: AnimatedContainer(
-          duration: const Duration(milliseconds: 250),
-          curve: Curves.easeInOut,
-          padding: EdgeInsets.symmetric(
-            horizontal: _isSyncSuccessExpanded ? 10 : 8,
-            vertical: 6,
-          ),
-          decoration: BoxDecoration(
-            color: _isSyncSuccessExpanded
-                ? const Color(0xFF16A34A)
-                : (_unsyncedCount > 0 ? const Color(0xFFD97706) : const Color(0xFF1E293B)),
+    return ListenableBuilder(
+      listenable: FirebaseSyncService.instance,
+      builder: (context, _) {
+        final isDark = Theme.of(context).brightness == Brightness.dark;
+        final palette = ThemeController.instance.palette;
+        final isSignedIn = FirebaseSyncService.instance.isSignedIn;
+        final isSyncing = FirebaseSyncService.instance.isSyncing;
+        final fg = palette.appBarFg(isDark);
+
+        return Tooltip(
+          triggerMode: TooltipTriggerMode.tap,
+          message: _isSyncSuccessExpanded
+              ? 'Synced'
+              : (isSignedIn
+                  ? (_unsyncedCount > 0 ? 'Sync $_unsyncedCount changes to Google Cloud' : 'Synced with Google Cloud')
+                  : 'Tap to Sign in with Google & Sync Online'),
+          child: InkWell(
+            onTap: isSyncing ? null : _syncOfflineChanges,
             borderRadius: BorderRadius.circular(8),
-            border: Border.all(
-              color: _isSyncSuccessExpanded ? const Color(0xFF86EFAC) : Colors.white24,
-              width: 1.2,
+            child: AnimatedContainer(
+              duration: const Duration(milliseconds: 250),
+              curve: Curves.easeInOut,
+              padding: EdgeInsets.symmetric(
+                horizontal: _isSyncSuccessExpanded ? 10 : 8,
+                vertical: 6,
+              ),
+              decoration: BoxDecoration(
+                color: _isSyncSuccessExpanded
+                    ? const Color(0xFF50B99B)
+                    : (_unsyncedCount > 0
+                        ? const Color(0xFFF3B816)
+                        : fg.withValues(alpha: 0.14)),
+                borderRadius: BorderRadius.circular(8),
+                border: Border.all(
+                  color: _isSyncSuccessExpanded
+                      ? const Color(0xFF76C8B1)
+                      : fg.withValues(alpha: 0.28),
+                  width: 1.2,
+                ),
+              ),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(
+                    _isSyncSuccessExpanded
+                        ? Icons.check_circle_rounded
+                        : (_unsyncedCount > 0 ? Icons.sync_rounded : Icons.cloud_done_rounded),
+                    color: _unsyncedCount > 0 && !_isSyncSuccessExpanded
+                        ? const Color(0xFF1E293B)
+                        : (_isSyncSuccessExpanded ? Colors.white : fg),
+                    size: 18,
+                  ),
+                  if (_isSyncSuccessExpanded) ...[
+                    const SizedBox(width: 5),
+                    const Text(
+                      'Synced',
+                      style: TextStyle(
+                        color: Colors.white,
+                        fontSize: 12,
+                        fontWeight: FontWeight.w900,
+                        letterSpacing: 0.3,
+                      ),
+                    ),
+                  ],
+                ],
+              ),
             ),
           ),
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Icon(
-                _isSyncSuccessExpanded
-                    ? Icons.check_circle_rounded
-                    : (_unsyncedCount > 0 ? Icons.sync_rounded : Icons.cloud_done_rounded),
-                color: Colors.white,
-                size: 18,
-              ),
-              if (_isSyncSuccessExpanded) ...[
-                const SizedBox(width: 5),
-                const Text(
-                  'Synced',
-                  style: TextStyle(
-                    color: Colors.white,
-                    fontSize: 12,
-                    fontWeight: FontWeight.w900,
-                    letterSpacing: 0.3,
+        );
+      },
+    );
+  }
+
+  /// Hamburger Menu Drawer grouping Google Cloud Sync, Settings, and Adherence History into a clean list.
+  Widget _buildHamburgerDrawer() {
+    return ListenableBuilder(
+      listenable: Listenable.merge([
+        FirebaseSyncService.instance,
+        ThemeController.instance,
+      ]),
+      builder: (context, _) {
+        final isDark = Theme.of(context).brightness == Brightness.dark;
+        final palette = ThemeController.instance.palette;
+        final syncService = FirebaseSyncService.instance;
+        final user = syncService.currentUser;
+
+        return Drawer(
+          backgroundColor: palette.drawerBg(isDark),
+          child: SafeArea(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                // Header
+                Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 22),
+                  decoration: BoxDecoration(
+                    color: palette.appBarBg(isDark),
+                    border: Border(bottom: BorderSide(color: palette.border(isDark), width: 1.2)),
+                  ),
+                  child: Row(
+                    children: [
+                      Container(
+                        padding: const EdgeInsets.all(9),
+                        decoration: BoxDecoration(
+                          color: palette.appBarFg(isDark).withValues(alpha: 0.16),
+                          borderRadius: BorderRadius.circular(12),
+                        ),
+                        child: Icon(
+                          Icons.medication_liquid_rounded,
+                          color: palette.appBarFg(isDark),
+                          size: 26,
+                        ),
+                      ),
+                      const SizedBox(width: 14),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              'MedRemind',
+                              style: TextStyle(
+                                fontSize: 20,
+                                fontWeight: FontWeight.w900,
+                                color: palette.appBarFg(isDark),
+                                letterSpacing: 0.4,
+                              ),
+                            ),
+                            const SizedBox(height: 3),
+                            Text(
+                              user != null ? 'Google Cloud Connected' : 'Offline & Cloud Ready',
+                              style: TextStyle(
+                                fontSize: 12,
+                                color: palette.appBarSubtitle(isDark),
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+
+                Expanded(
+                  child: ListView(
+                    padding: const EdgeInsets.symmetric(vertical: 8),
+                    children: [
+                      // Google Account & Firebase Cloud Sync tile
+                      ListTile(
+                        leading: Icon(
+                          user != null ? Icons.cloud_done_rounded : Icons.account_circle_outlined,
+                          color: user != null ? const Color(0xFF50B99B) : palette.primary(isDark),
+                        ),
+                        title: Text(
+                          user != null
+                              ? (user.displayName ?? user.email ?? 'Google Account')
+                              : 'Sign in with Google',
+                          style: TextStyle(
+                            color: palette.drawerFg(isDark),
+                            fontWeight: FontWeight.w800,
+                            fontSize: 15,
+                          ),
+                        ),
+                        subtitle: Text(
+                          user != null
+                              ? 'Tap to sync with Firebase Cloud'
+                              : 'Back up & sync medications online',
+                          style: TextStyle(color: palette.drawerSubtext(isDark), fontSize: 12),
+                        ),
+                        onTap: () {
+                          Navigator.of(context).pop();
+                          _showGoogleCloudSyncModal();
+                        },
+                      ),
+                      Divider(color: palette.border(isDark), height: 1),
+                      ListTile(
+                        leading: Icon(Icons.settings_outlined, color: palette.primary(isDark)),
+                        title: Text(
+                          'Settings',
+                          style: TextStyle(
+                            color: palette.drawerFg(isDark),
+                            fontWeight: FontWeight.w800,
+                            fontSize: 15,
+                          ),
+                        ),
+                        subtitle: Text(
+                          'Theme, Colors & Font scaling',
+                          style: TextStyle(color: palette.drawerSubtext(isDark), fontSize: 12),
+                        ),
+                        onTap: () {
+                          Navigator.of(context).pop();
+                          showDialog(
+                            context: context,
+                            builder: (ctx) => const SettingsModal(),
+                          );
+                        },
+                      ),
+                      Divider(color: palette.border(isDark), height: 1),
+                      ListTile(
+                        leading: Icon(Icons.history_rounded, color: palette.primary(isDark)),
+                        title: Text(
+                          'Adherence History',
+                          style: TextStyle(
+                            color: palette.drawerFg(isDark),
+                            fontWeight: FontWeight.w800,
+                            fontSize: 15,
+                          ),
+                        ),
+                        subtitle: Text(
+                          'Dose logs and adherence records',
+                          style: TextStyle(color: palette.drawerSubtext(isDark), fontSize: 12),
+                        ),
+                        onTap: () {
+                          Navigator.of(context).pop();
+                          showModalBottomSheet(
+                            context: context,
+                            isScrollControlled: true,
+                            backgroundColor: Colors.transparent,
+                            builder: (ctx) => const AdherenceHistoryModal(),
+                          );
+                        },
+                      ),
+                    ],
+                  ),
+                ),
+
+                Container(
+                  padding: const EdgeInsets.all(14),
+                  color: palette.accentSoft(isDark),
+                  child: Text(
+                    'MedRemind • Offline-First + Firebase Cloud Sync',
+                    textAlign: TextAlign.center,
+                    style: TextStyle(
+                      color: palette.drawerSubtext(isDark),
+                      fontSize: 11,
+                      fontWeight: FontWeight.w600,
+                    ),
                   ),
                 ),
               ],
-            ],
+            ),
           ),
-        ),
-      ),
+        );
+      },
     );
   }
 
-  /// Hamburger Menu Drawer grouping Settings, Adherence History, Emergency Profile,
-  /// Discreet Mode, and Test Notifications into a clean list.
-  Widget _buildHamburgerDrawer() {
-    return Drawer(
-      backgroundColor: const Color(0xFF0F172A),
-      child: SafeArea(
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            // Header
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 22),
-              decoration: const BoxDecoration(
-                border: Border(bottom: BorderSide(color: Color(0xFF1E293B), width: 1.5)),
-              ),
-              child: Row(
-                children: [
-                  Container(
-                    padding: const EdgeInsets.all(9),
-                    decoration: BoxDecoration(
-                      color: const Color(0xFF0284C7),
-                      borderRadius: BorderRadius.circular(12),
-                    ),
-                    child: const Icon(Icons.medication_liquid_rounded, color: Colors.white, size: 26),
-                  ),
-                  const SizedBox(width: 14),
-                  const Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          'MedRemind',
-                          style: TextStyle(
-                            fontSize: 20,
-                            fontWeight: FontWeight.w900,
-                            color: Colors.white,
-                            letterSpacing: 0.4,
-                          ),
-                        ),
-                        SizedBox(height: 3),
-                        Text(
-                          'Offline Local Safe',
-                          style: TextStyle(
-                            fontSize: 12,
-                            color: Color(0xFF94A3B8),
-                            fontWeight: FontWeight.w600,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ],
-              ),
-            ),
-
-            Expanded(
-              child: ListView(
-                padding: const EdgeInsets.symmetric(vertical: 8),
-                children: [
-                  ListTile(
-                    leading: const Icon(Icons.settings_outlined, color: Color(0xFF38BDF8)),
-                    title: const Text(
-                      'Settings',
-                      style: TextStyle(color: Colors.white, fontWeight: FontWeight.w800, fontSize: 15),
-                    ),
-                    subtitle: const Text(
-                      'Theme & Font scaling',
-                      style: TextStyle(color: Color(0xFF94A3B8), fontSize: 12),
-                    ),
-                    onTap: () {
-                      Navigator.of(context).pop();
-                      showDialog(
-                        context: context,
-                        builder: (ctx) => const SettingsModal(),
-                      );
-                    },
-                  ),
-                  const Divider(color: Color(0xFF1E293B), height: 1),
-                  ListTile(
-                    leading: const Icon(Icons.history_rounded, color: Color(0xFF38BDF8)),
-                    title: const Text(
-                      'Adherence History',
-                      style: TextStyle(color: Colors.white, fontWeight: FontWeight.w800, fontSize: 15),
-                    ),
-                    subtitle: const Text(
-                      'Dose logs and adherence records',
-                      style: TextStyle(color: Color(0xFF94A3B8), fontSize: 12),
-                    ),
-                    onTap: () {
-                      Navigator.of(context).pop();
-                      showModalBottomSheet(
-                        context: context,
-                        isScrollControlled: true,
-                        backgroundColor: Colors.transparent,
-                        builder: (ctx) => const AdherenceHistoryModal(),
-                      );
-                    },
-                  ),
-                  const Divider(color: Color(0xFF1E293B), height: 1),
-                  ListTile(
-                    leading: Icon(
-                      _notificationMode == 'vibrate_only' ? Icons.vibration_rounded : Icons.volume_up_rounded,
-                      color: _notificationMode == 'vibrate_only' ? Colors.amberAccent : const Color(0xFF38BDF8),
-                    ),
-                    title: Text(
-                      _notificationMode == 'vibrate_only' ? 'Discreet Mode (Active)' : 'Sound Mode (Active)',
-                      style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w800, fontSize: 15),
-                    ),
-                    subtitle: Text(
-                      _notificationMode == 'vibrate_only'
-                          ? 'Silent repeating vibration'
-                          : 'Audio chime + vibration enabled',
-                      style: const TextStyle(color: Color(0xFF94A3B8), fontSize: 12),
-                    ),
-                    trailing: Switch(
-                      value: _notificationMode == 'sound',
-                      activeThumbColor: const Color(0xFF38BDF8),
-                      onChanged: (val) async {
-                        final newMode = val ? 'sound' : 'vibrate_only';
-                        await _dbHelper.setNotificationMode(newMode);
-                        setState(() => _notificationMode = newMode);
-                      },
-                    ),
-                  ),
-                  const Divider(color: Color(0xFF1E293B), height: 1),
-                  ListTile(
-                    leading: const Icon(Icons.notifications_active_outlined, color: Color(0xFF38BDF8)),
-                    title: const Text(
-                      'Trigger Test Alert',
-                      style: TextStyle(color: Colors.white, fontWeight: FontWeight.w800, fontSize: 15),
-                    ),
-                    subtitle: const Text(
-                      'Verify notification sound and vibration',
-                      style: TextStyle(color: Color(0xFF94A3B8), fontSize: 12),
-                    ),
-                    onTap: () async {
-                      Navigator.of(context).pop();
-                      await NotificationService.instance.showTestNotification();
-                      if (!mounted) return;
-                      ScaffoldMessenger.of(context).showSnackBar(
-                        SnackBar(
-                          behavior: SnackBarBehavior.floating,
-                          content: Text(_notificationMode == 'vibrate_only'
-                              ? '📳 Test alert sent (Silent & Vibration pattern)!'
-                              : '🔔 Test alert sent (Sound & Vibration)!'),
-                          duration: const Duration(seconds: 2),
-                        ),
-                      );
-                    },
-                  ),
-                ],
-              ),
-            ),
-
-            Container(
-              padding: const EdgeInsets.all(14),
-              color: const Color(0xFF0B1120),
-              child: const Text(
-                'MedRemind • 100% Offline Local Storage',
-                textAlign: TextAlign.center,
-                style: TextStyle(color: Color(0xFF64748B), fontSize: 11, fontWeight: FontWeight.w600),
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  /// High-contrast Search Bar for current scheduled medications with Help Tooltip
+  /// Soft, accessible Search Bar for current scheduled medications with Help Tooltip
   Widget _buildSearchBar() {
     final isDark = Theme.of(context).brightness == Brightness.dark;
+    final palette = ThemeController.instance.palette;
     return Container(
       margin: const EdgeInsets.fromLTRB(12, 10, 12, 4),
       decoration: BoxDecoration(
-        color: isDark ? const Color(0xFF1E293B) : Colors.white,
+        color: palette.surfaceCard(isDark),
         borderRadius: BorderRadius.circular(12),
         border: Border.all(
           color: _searchQuery.isNotEmpty
-              ? const Color(0xFF0284C7)
-              : (isDark ? const Color(0xFF334155) : const Color(0xFFCBD5E1)),
-          width: 1.8,
+              ? palette.primary(isDark)
+              : palette.border(isDark),
+          width: 1.6,
         ),
-        boxShadow: const [
+        boxShadow: [
           BoxShadow(
-            color: Color(0x0D000000),
+            color: Colors.black.withValues(alpha: isDark ? 0.18 : 0.04),
             blurRadius: 4,
-            offset: Offset(0, 2),
+            offset: const Offset(0, 2),
           ),
         ],
       ),
@@ -2197,22 +2549,22 @@ class _MedicationDashboardScreenState extends State<MedicationDashboardScreen> {
         style: TextStyle(
           fontSize: 15,
           fontWeight: FontWeight.w700,
-          color: isDark ? Colors.white : const Color(0xFF0F172A),
+          color: palette.textPrimary(isDark),
         ),
         decoration: InputDecoration(
           hintText: 'Search scheduled medications...',
           hintStyle: TextStyle(
             fontSize: 14,
             fontWeight: FontWeight.w600,
-            color: isDark ? const Color(0xFF64748B) : const Color(0xFF94A3B8),
+            color: palette.textSecondary(isDark),
           ),
-          prefixIcon: const Icon(Icons.search_rounded, color: Color(0xFF0284C7)),
+          prefixIcon: Icon(Icons.search_rounded, color: palette.primary(isDark)),
           suffixIcon: Row(
             mainAxisSize: MainAxisSize.min,
             children: [
               if (_searchQuery.isNotEmpty)
                 IconButton(
-                  icon: Icon(Icons.clear_rounded, size: 20, color: isDark ? const Color(0xFF94A3B8) : const Color(0xFF64748B)),
+                  icon: Icon(Icons.clear_rounded, size: 20, color: palette.textSecondary(isDark)),
                   tooltip: 'Clear Search',
                   onPressed: () {
                     _searchController.clear();
@@ -2224,7 +2576,7 @@ class _MedicationDashboardScreenState extends State<MedicationDashboardScreen> {
                 message: 'Search your schedule by medication name, dosage, delivery form, or notes.',
                 child: Padding(
                   padding: const EdgeInsets.only(right: 12.0),
-                  child: Icon(Icons.help_outline_rounded, size: 20, color: isDark ? const Color(0xFF94A3B8) : const Color(0xFF64748B)),
+                  child: Icon(Icons.help_outline_rounded, size: 20, color: palette.textSecondary(isDark)),
                 ),
               ),
             ],
@@ -2239,24 +2591,25 @@ class _MedicationDashboardScreenState extends State<MedicationDashboardScreen> {
   @override
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
+    final palette = ThemeController.instance.palette;
     final progress = _totalCount == 0 ? 0.0 : _takenCount / _totalCount;
     final filtered = _filteredMedications;
 
     return Scaffold(
       key: _scaffoldKey,
       drawer: _buildHamburgerDrawer(),
-      backgroundColor: isDark ? const Color(0xFF0F172A) : const Color(0xFFF1F5F9),
+      backgroundColor: palette.scaffoldBg(isDark),
       appBar: AppBar(
-        backgroundColor: isDark ? const Color(0xFF1E293B) : const Color(0xFF0F172A),
-        foregroundColor: Colors.white,
-        elevation: 3,
+        backgroundColor: palette.appBarBg(isDark),
+        foregroundColor: palette.appBarFg(isDark),
+        elevation: 1,
         toolbarHeight: 62,
         leading: IconButton(
-          icon: const Icon(Icons.menu_rounded, color: Colors.white, size: 26),
+          icon: Icon(Icons.menu_rounded, color: palette.appBarFg(isDark), size: 26),
           tooltip: 'Menu',
           onPressed: () => _scaffoldKey.currentState?.openDrawer(),
         ),
-        title: const Column(
+        title: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Text(
@@ -2265,13 +2618,14 @@ class _MedicationDashboardScreenState extends State<MedicationDashboardScreen> {
                 fontSize: 20,
                 fontWeight: FontWeight.w900,
                 letterSpacing: 0.3,
+                color: palette.appBarFg(isDark),
               ),
             ),
             Text(
               'Offline Local Storage',
               style: TextStyle(
                 fontSize: 12,
-                color: Color(0xFF94A3B8),
+                color: palette.appBarSubtitle(isDark),
                 fontWeight: FontWeight.w600,
               ),
             ),
@@ -2286,8 +2640,8 @@ class _MedicationDashboardScreenState extends State<MedicationDashboardScreen> {
       ),
       floatingActionButton: FloatingActionButton.extended(
         onPressed: _showAddMedicationDialog,
-        backgroundColor: isDark ? const Color(0xFF0284C7) : const Color(0xFF0F172A),
-        foregroundColor: Colors.white,
+        backgroundColor: palette.primary(isDark),
+        foregroundColor: palette.onPrimary(isDark),
         icon: const Icon(Icons.add, size: 28),
         label: const Text(
           'ADD MEDICATION',
@@ -2295,9 +2649,9 @@ class _MedicationDashboardScreenState extends State<MedicationDashboardScreen> {
         ),
       ),
       body: _isLoading
-          ? const Center(
+          ? Center(
               child: CircularProgressIndicator(
-                color: Color(0xFF0F172A),
+                color: palette.primary(isDark),
                 strokeWidth: 4,
               ),
             )
@@ -2364,8 +2718,8 @@ class _MedicationDashboardScreenState extends State<MedicationDashboardScreen> {
                                     setState(() => _searchQuery = '');
                                   },
                                   style: ElevatedButton.styleFrom(
-                                    backgroundColor: const Color(0xFF0F172A),
-                                    foregroundColor: Colors.white,
+                                    backgroundColor: palette.primary(isDark),
+                                    foregroundColor: palette.onPrimary(isDark),
                                   ),
                                   icon: const Icon(Icons.clear_rounded, size: 18),
                                   label: const Text('CLEAR SEARCH'),
@@ -2437,6 +2791,7 @@ class _MedicationDashboardScreenState extends State<MedicationDashboardScreen> {
                                 onDismissed: (_) async {
                                   final deletedMed = med;
                                   await _dbHelper.deleteMedication(deletedMed.id);
+                                  await FirebaseSyncService.instance.deleteRemoteMedication(deletedMed.id);
                                   await _loadMedications();
 
                                   if (!mounted || !context.mounted) return;
@@ -2447,87 +2802,40 @@ class _MedicationDashboardScreenState extends State<MedicationDashboardScreen> {
                                       behavior: SnackBarBehavior.floating,
                                       margin: const EdgeInsets.only(left: 12, right: 12, bottom: 12),
                                       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-                                      backgroundColor: const Color(0xFF0F172A),
+                                      backgroundColor: palette.progressCardBg(isDark),
                                       duration: const Duration(seconds: 5),
                                       content: Text(
                                         'Deleted "${deletedMed.name}"',
-                                        style: const TextStyle(
+                                        style: TextStyle(
                                           fontSize: 14,
                                           fontWeight: FontWeight.bold,
-                                          color: Colors.white,
+                                          color: palette.progressCardFg(isDark),
                                         ),
                                       ),
                                       action: SnackBarAction(
                                         label: 'UNDO',
-                                        textColor: Colors.amberAccent,
+                                        textColor: const Color(0xFFF6CB52),
                                         onPressed: () async {
                                           await _dbHelper.insertMedication(deletedMed);
                                           await _loadMedications();
                                           if (!mounted || !context.mounted) return;
                                           ScaffoldMessenger.of(context).showSnackBar(
-                                              SnackBar(
-                                                behavior: SnackBarBehavior.floating,
-                                                margin: const EdgeInsets.only(left: 12, right: 12, bottom: 12),
-                                                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-                                                backgroundColor: const Color(0xFF15803D),
-                                                duration: const Duration(seconds: 2),
-                                                content: Text(
-                                                  'Restored "${deletedMed.name}"',
-                                                  style: const TextStyle(
-                                                    fontSize: 14,
-                                                    fontWeight: FontWeight.bold,
-                                                    color: Colors.white,
-                                                  ),
+                                            SnackBar(
+                                              behavior: SnackBarBehavior.floating,
+                                              margin: const EdgeInsets.only(left: 12, right: 12, bottom: 12),
+                                              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                                              backgroundColor: const Color(0xFF50B99B),
+                                              duration: const Duration(seconds: 2),
+                                              content: Text(
+                                                'Restored "${deletedMed.name}"',
+                                                style: const TextStyle(
+                                                  fontSize: 14,
+                                                  fontWeight: FontWeight.bold,
+                                                  color: Colors.white,
                                                 ),
                                               ),
-                                            );
-                                        },
-                                      ),
-                                    ),
-                                  );
-
-                                  if (!mounted || !context.mounted) return;
-
-                                  ScaffoldMessenger.of(context).hideCurrentSnackBar();
-                                  ScaffoldMessenger.of(context).showSnackBar(
-                                    SnackBar(
-                                      behavior: SnackBarBehavior.floating,
-                                      margin: const EdgeInsets.only(left: 12, right: 12, bottom: 12),
-                                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-                                      backgroundColor: const Color(0xFF0F172A),
-                                      duration: const Duration(seconds: 5),
-                                      content: Text(
-                                        'Deleted "${deletedMed.name}"',
-                                        style: const TextStyle(
-                                          fontSize: 14,
-                                          fontWeight: FontWeight.bold,
-                                          color: Colors.white,
-                                        ),
-                                      ),
-                                      action: SnackBarAction(
-                                        label: 'UNDO',
-                                        textColor: Colors.amberAccent,
-                                        onPressed: () async {
-                                          await _dbHelper.insertMedication(deletedMed);
-                                          await _loadMedications();
-                                          if (!mounted || !context.mounted) return;
-                                          ScaffoldMessenger.of(context).showSnackBar(
-                                              SnackBar(
-                                                behavior: SnackBarBehavior.floating,
-                                                margin: const EdgeInsets.only(left: 12, right: 12, bottom: 12),
-                                                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-                                                backgroundColor: const Color(0xFF15803D),
-                                                duration: const Duration(seconds: 2),
-                                                content: Text(
-                                                  'Restored "${deletedMed.name}"',
-                                                  style: const TextStyle(
-                                                    fontSize: 14,
-                                                    fontWeight: FontWeight.bold,
-                                                    color: Colors.white,
-                                                  ),
-                                                ),
-                                              ),
-                                            );
+                                            ),
+                                          );
                                         },
                                       ),
                                     ),
@@ -2557,6 +2865,9 @@ class _MedicationDashboardScreenState extends State<MedicationDashboardScreen> {
   }
 
   Widget _buildProgressSummaryCard(double progress) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final palette = ThemeController.instance.palette;
+
     if (!_showProgressCard) {
       return Padding(
         padding: const EdgeInsets.symmetric(horizontal: 14.0, vertical: 4.0),
@@ -2568,17 +2879,22 @@ class _MedicationDashboardScreenState extends State<MedicationDashboardScreen> {
             child: Container(
               padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
               decoration: BoxDecoration(
-                color: const Color(0xFF0F172A),
+                color: palette.accentSoft(isDark),
                 borderRadius: BorderRadius.circular(6),
+                border: Border.all(color: palette.border(isDark)),
               ),
-              child: const Row(
+              child: Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  Icon(Icons.show_chart_rounded, size: 14, color: Color(0xFF38BDF8)),
-                  SizedBox(width: 4),
+                  Icon(Icons.show_chart_rounded, size: 14, color: palette.primary(isDark)),
+                  const SizedBox(width: 4),
                   Text(
                     "Show Today's Progress",
-                    style: TextStyle(color: Colors.white, fontSize: 11, fontWeight: FontWeight.bold),
+                    style: TextStyle(
+                      color: palette.textPrimary(isDark),
+                      fontSize: 11,
+                      fontWeight: FontWeight.bold,
+                    ),
                   ),
                 ],
               ),
@@ -2592,12 +2908,12 @@ class _MedicationDashboardScreenState extends State<MedicationDashboardScreen> {
       margin: const EdgeInsets.fromLTRB(12, 6, 12, 6),
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
       decoration: BoxDecoration(
-        color: const Color(0xFF0F172A),
+        color: palette.progressCardBg(isDark),
         borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: const Color(0xFF334155), width: 1.5),
+        border: Border.all(color: palette.border(isDark), width: 1.5),
         boxShadow: [
           BoxShadow(
-            color: Colors.black.withValues(alpha: 0.1),
+            color: Colors.black.withValues(alpha: isDark ? 0.25 : 0.08),
             blurRadius: 8,
             offset: const Offset(0, 3),
           ),
@@ -2609,10 +2925,10 @@ class _MedicationDashboardScreenState extends State<MedicationDashboardScreen> {
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              const Text(
+              Text(
                 'TODAY’S PROGRESS',
                 style: TextStyle(
-                  color: Color(0xFF38BDF8),
+                  color: isDark ? palette.primary(true) : Colors.white,
                   fontSize: 12,
                   fontWeight: FontWeight.w900,
                   letterSpacing: 1.0,
@@ -2622,8 +2938,8 @@ class _MedicationDashboardScreenState extends State<MedicationDashboardScreen> {
                 children: [
                   Text(
                     '$_takenCount of $_totalCount Taken',
-                    style: const TextStyle(
-                      color: Colors.white,
+                    style: TextStyle(
+                      color: palette.progressCardFg(isDark),
                       fontSize: 14,
                       fontWeight: FontWeight.w800,
                     ),
@@ -2636,7 +2952,7 @@ class _MedicationDashboardScreenState extends State<MedicationDashboardScreen> {
                     child: Container(
                       padding: const EdgeInsets.all(3),
                       decoration: BoxDecoration(
-                        color: Colors.white.withValues(alpha: 0.15),
+                        color: Colors.white.withValues(alpha: 0.18),
                         shape: BoxShape.circle,
                       ),
                       child: const Icon(
@@ -2656,8 +2972,12 @@ class _MedicationDashboardScreenState extends State<MedicationDashboardScreen> {
             child: LinearProgressIndicator(
               value: progress,
               minHeight: 10,
-              backgroundColor: const Color(0xFF334155),
-              valueColor: const AlwaysStoppedAnimation<Color>(Color(0xFF22C55E)),
+              backgroundColor: Colors.white.withValues(alpha: 0.2),
+              valueColor: AlwaysStoppedAnimation<Color>(
+                progress == 1.0 && _totalCount > 0
+                    ? const Color(0xFF76C8B1)
+                    : (isDark ? palette.primary(true) : Colors.white),
+              ),
             ),
           ),
           const SizedBox(height: 8),
@@ -2665,8 +2985,8 @@ class _MedicationDashboardScreenState extends State<MedicationDashboardScreen> {
             progress == 1.0 && _totalCount > 0
                 ? '🌟 All medications completed for today!'
                 : '${(_totalCount - _takenCount)} medication${(_totalCount - _takenCount) == 1 ? '' : 's'} remaining today.',
-            style: const TextStyle(
-              color: Color(0xFFCBD5E1),
+            style: TextStyle(
+              color: palette.progressCardSubtext(isDark),
               fontSize: 13,
               fontWeight: FontWeight.w600,
             ),
@@ -2732,6 +3052,7 @@ class _MedicationDashboardScreenState extends State<MedicationDashboardScreen> {
 
   Widget _buildFilterChip(String label, MedicationFilter filter, {bool isWarningChip = false}) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
+    final palette = ThemeController.instance.palette;
     final isSelected = _currentFilter == filter;
 
     Color bg;
@@ -2740,22 +3061,22 @@ class _MedicationDashboardScreenState extends State<MedicationDashboardScreen> {
 
     if (isSelected) {
       if (isWarningChip) {
-        bg = const Color(0xFFDC2626);
-        border = const Color(0xFF991B1B);
+        bg = const Color(0xFFDC244B);
+        border = const Color(0xFFAF1D3C);
         text = Colors.white;
       } else {
-        bg = isDark ? const Color(0xFF0284C7) : const Color(0xFF0F172A);
-        border = isDark ? const Color(0xFF38BDF8) : Colors.black;
-        text = Colors.white;
+        bg = palette.primary(isDark);
+        border = palette.primary(isDark);
+        text = palette.onPrimary(isDark);
       }
     } else {
-      bg = isDark ? const Color(0xFF1E293B) : Colors.white;
+      bg = palette.surfaceCard(isDark);
       border = isWarningChip
-          ? const Color(0xFFF87171)
-          : (isDark ? const Color(0xFF334155) : const Color(0xFFCBD5E1));
+          ? const Color(0xFFDC244B).withValues(alpha: 0.5)
+          : palette.border(isDark);
       text = isWarningChip
-          ? (isDark ? const Color(0xFFF87171) : const Color(0xFFB91C1C))
-          : (isDark ? const Color(0xFFCBD5E1) : const Color(0xFF334155));
+          ? (isDark ? const Color(0xFFEA5E7B) : const Color(0xFFAF1D3C))
+          : palette.textSecondary(isDark);
     }
 
     return InkWell(

@@ -22,36 +22,22 @@ class NotificationService {
 
   bool _isInitialized = false;
 
-  /// High-priority notification channel dedicated to medication alarms with sound + vibration
+  /// High-priority notification channel dedicated to medication alarms with sound only
   static const AndroidNotificationChannel _alarmChannel = AndroidNotificationChannel(
-    'medremind_alarms_channel',
-    'Medication Alarms (Sound & Vibration)',
-    description: 'High-priority daily medication alarms with sound and vibration',
+    'medremind_alarms_sound_channel',
+    'Medication Alarms',
+    description: 'High-priority daily medication alarms with audio chime',
     importance: Importance.max,
     playSound: true,
-    enableVibration: true,
-  );
-
-  /// Discreet / Exam / Meeting notification channel (Silent + Repeating Vibration pattern)
-  static final AndroidNotificationChannel _discreetChannel = AndroidNotificationChannel(
-    'medremind_discreet_channel',
-    'Discreet Reminders (Silent & Repeating Vibration)',
-    description: 'Silent medication reminders with distinctive repeating vibration pulses for meetings/exams',
-    importance: Importance.high,
-    playSound: false,
-    enableVibration: true,
-    // Alternating delay and vibration: wait 0ms, vibrate 800ms, pause 400ms, vibrate 800ms, pause 400ms, vibrate 1200ms
-    vibrationPattern: Int64List.fromList([0, 800, 400, 800, 400, 1200]),
   );
 
   /// Daytime notification channel dedicated to periodic Hydration Reminders
   static const AndroidNotificationChannel _hydrationChannel = AndroidNotificationChannel(
-    'medremind_hydration_channel',
+    'medremind_hydration_sound_channel',
     'Hydration Reminders (Water Intake)',
     description: 'Periodic daytime reminders to drink water and maintain daily hydration',
     importance: Importance.high,
     playSound: true,
-    enableVibration: true,
   );
 
   /// Returns true if a local notifications platform plugin is registered in the current runtime.
@@ -105,7 +91,6 @@ class NotificationService {
       final androidImplementation = _notificationsPlugin
           .resolvePlatformSpecificImplementation<AndroidFlutterLocalNotificationsPlugin>();
       await androidImplementation?.createNotificationChannel(_alarmChannel);
-      await androidImplementation?.createNotificationChannel(_discreetChannel);
       await androidImplementation?.createNotificationChannel(_hydrationChannel);
     }
 
@@ -198,7 +183,7 @@ class NotificationService {
   }
 
   /// Schedules an exact daily alarm based on the medication's scheduled time string.
-  /// 
+  ///
   /// Supports both exact clock times (e.g. "08:00 AM") and interval schedules (e.g. "Every 8 Hours").
   /// Repeats at the exact time and uses `AndroidScheduleMode.exactAllowWhileIdle`
   /// with automatic fallback to `inexactAllowWhileIdle`.
@@ -233,25 +218,14 @@ class NotificationService {
     // Generate unique stable notification ID from medication id
     final int notificationId = med.id.hashCode.abs() % 2147483647;
 
-    // Query active notification mode ('sound' vs 'vibrate_only')
-    String mode = 'sound';
-    try {
-      mode = await DatabaseHelper.instance.getNotificationMode();
-    } catch (_) {}
-
-    final bool isDiscreet = mode == 'vibrate_only';
-    final targetChannel = isDiscreet ? _discreetChannel : _alarmChannel;
-
-    // High-contrast, high-priority alarm notification details
+    // High-contrast, high-priority alarm notification details (sound only)
     final AndroidNotificationDetails androidDetails = AndroidNotificationDetails(
-      targetChannel.id,
-      targetChannel.name,
-      channelDescription: targetChannel.description,
-      importance: isDiscreet ? Importance.high : Importance.max,
+      _alarmChannel.id,
+      _alarmChannel.name,
+      channelDescription: _alarmChannel.description,
+      importance: Importance.max,
       priority: Priority.high,
-      playSound: !isDiscreet,
-      enableVibration: true,
-      vibrationPattern: isDiscreet ? _discreetChannel.vibrationPattern : null,
+      playSound: true,
       fullScreenIntent: true,
       visibility: NotificationVisibility.public,
       actions: <AndroidNotificationAction>[
@@ -280,8 +254,8 @@ class NotificationService {
           cancelNotification: true,
         ),
       ],
-      category: isDiscreet ? AndroidNotificationCategory.reminder : AndroidNotificationCategory.alarm,
-      audioAttributesUsage: isDiscreet ? AudioAttributesUsage.notification : AudioAttributesUsage.alarm,
+      category: AndroidNotificationCategory.alarm,
+      audioAttributesUsage: AudioAttributesUsage.alarm,
       color: med.isHighRisk ? const Color(0xFFDC2626) : const Color(0xFF0F172A),
       styleInformation: BigTextStyleInformation(
         med.isHighRisk
@@ -412,23 +386,13 @@ class NotificationService {
     final tz.TZDateTime snoozeTime = tz.TZDateTime.now(tz.local).add(Duration(minutes: minutes));
     final int notificationId = (med.id.hashCode.abs() + 1000) % 2147483647;
 
-    String mode = 'sound';
-    try {
-      mode = await DatabaseHelper.instance.getNotificationMode();
-    } catch (_) {}
-
-    final bool isDiscreet = mode == 'vibrate_only';
-    final targetChannel = isDiscreet ? _discreetChannel : _alarmChannel;
-
     final AndroidNotificationDetails androidDetails = AndroidNotificationDetails(
-      targetChannel.id,
-      targetChannel.name,
-      channelDescription: targetChannel.description,
-      importance: isDiscreet ? Importance.high : Importance.max,
+      _alarmChannel.id,
+      _alarmChannel.name,
+      channelDescription: _alarmChannel.description,
+      importance: Importance.max,
       priority: Priority.high,
-      playSound: !isDiscreet,
-      enableVibration: true,
-      vibrationPattern: isDiscreet ? _discreetChannel.vibrationPattern : null,
+      playSound: true,
       fullScreenIntent: true,
       visibility: NotificationVisibility.public,
       actions: <AndroidNotificationAction>[
@@ -447,107 +411,6 @@ class NotificationService {
       androidScheduleMode: AndroidScheduleMode.exactAllowWhileIdle,
       payload: med.id,
     );
-  }
-
-  /// Triggers an immediate test notification to confirm device audio, vibration, and notification permissions
-  Future<void> showTestNotification() async {
-    await initialize();
-    if (!isPlatformAvailable) return;
-
-    String mode = 'sound';
-    try {
-      mode = await DatabaseHelper.instance.getNotificationMode();
-    } catch (_) {}
-
-    final bool isDiscreet = mode == 'vibrate_only';
-    final targetChannel = isDiscreet ? _discreetChannel : _alarmChannel;
-
-    final AndroidNotificationDetails androidDetails = AndroidNotificationDetails(
-      targetChannel.id,
-      targetChannel.name,
-      channelDescription: targetChannel.description,
-      importance: isDiscreet ? Importance.high : Importance.max,
-      priority: Priority.high,
-      playSound: !isDiscreet,
-      enableVibration: true,
-      vibrationPattern: isDiscreet ? _discreetChannel.vibrationPattern : null,
-    );
-
-    final NotificationDetails notificationDetails = NotificationDetails(
-      android: androidDetails,
-    );
-
-    await _notificationsPlugin.show(
-      id: 999999,
-      title: isDiscreet ? '📳 MedRemind Silent & Vibrate Alert' : '🔔 MedRemind Sound Alert',
-      body: isDiscreet
-          ? 'Silent mode active. Repeating vibration pulses triggered without noise.'
-          : 'Normal mode active. Audio chime and vibration working properly!',
-      notificationDetails: notificationDetails,
-    );
-  }
-
-  /// Schedules a test alarm to fire in [seconds] seconds from now.
-  /// Allows the user to verify timezone synchronization and lock-screen alerts immediately.
-  Future<void> scheduleTestAlarm({int seconds = 10}) async {
-    await initialize();
-    await syncDeviceTimezone();
-    if (!isPlatformAvailable) return;
-
-    final scheduledDate = tz.TZDateTime.now(tz.local).add(Duration(seconds: seconds));
-    const int testNotificationId = 888888;
-
-    String mode = 'sound';
-    try {
-      mode = await DatabaseHelper.instance.getNotificationMode();
-    } catch (_) {}
-
-    final bool isDiscreet = mode == 'vibrate_only';
-    final targetChannel = isDiscreet ? _discreetChannel : _alarmChannel;
-
-    final AndroidNotificationDetails androidDetails = AndroidNotificationDetails(
-      targetChannel.id,
-      targetChannel.name,
-      channelDescription: targetChannel.description,
-      importance: Importance.max,
-      priority: Priority.high,
-      playSound: !isDiscreet,
-      enableVibration: true,
-      vibrationPattern: isDiscreet ? _discreetChannel.vibrationPattern : null,
-      fullScreenIntent: true,
-      visibility: NotificationVisibility.public,
-      actions: <AndroidNotificationAction>[
-        const AndroidNotificationAction('action_taken', 'TAKEN', showsUserInterface: false, cancelNotification: true),
-        const AndroidNotificationAction('action_snooze', 'SNOOZE (10m)', showsUserInterface: false, cancelNotification: true),
-        const AndroidNotificationAction('action_skip', 'SKIP', showsUserInterface: false, cancelNotification: true),
-      ],
-      category: AndroidNotificationCategory.alarm,
-      audioAttributesUsage: AudioAttributesUsage.alarm,
-    );
-
-    try {
-      await _notificationsPlugin.zonedSchedule(
-        id: testNotificationId,
-        title: '⏰ MedRemind Test Alarm ($seconds Seconds)',
-        body: 'Device time sync verified! Alarms and lock-screen notifications are working properly.',
-        scheduledDate: scheduledDate,
-        notificationDetails: NotificationDetails(android: androidDetails),
-        androidScheduleMode: AndroidScheduleMode.exactAllowWhileIdle,
-      );
-      debugPrint('Test alarm successfully scheduled for $scheduledDate');
-    } catch (e) {
-      debugPrint('Error scheduling test alarm ($e), falling back to inexact: $e');
-      try {
-        await _notificationsPlugin.zonedSchedule(
-          id: testNotificationId,
-          title: '⏰ MedRemind Test Alarm ($seconds Seconds)',
-          body: 'Device time sync verified! Alarms and lock-screen notifications are working properly.',
-          scheduledDate: scheduledDate,
-          notificationDetails: NotificationDetails(android: androidDetails),
-          androidScheduleMode: AndroidScheduleMode.inexactAllowWhileIdle,
-        );
-      } catch (_) {}
-    }
   }
 
   /// Cancels an existing medication alarm by its ID.
@@ -637,7 +500,6 @@ class NotificationService {
       importance: Importance.high,
       priority: Priority.high,
       playSound: true,
-      enableVibration: true,
       category: AndroidNotificationCategory.reminder,
       color: const Color(0xFF0284C7),
       actions: const <AndroidNotificationAction>[
@@ -702,7 +564,6 @@ class NotificationService {
       importance: Importance.high,
       priority: Priority.high,
       playSound: true,
-      enableVibration: true,
       category: AndroidNotificationCategory.reminder,
       color: const Color(0xFF0284C7),
       actions: const <AndroidNotificationAction>[

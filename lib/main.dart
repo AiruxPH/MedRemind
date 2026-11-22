@@ -4,6 +4,7 @@ import 'package:sqflite/sqflite.dart';
 import 'package:sqflite_common_ffi_web/sqflite_ffi_web.dart';
 import 'screens/main_app_shell.dart';
 import 'screens/welcome_onboarding_screen.dart';
+import 'services/firebase_sync_service.dart';
 import 'services/notification_service.dart';
 import 'services/theme_controller.dart';
 
@@ -12,8 +13,10 @@ void main() async {
   if (kIsWeb) {
     databaseFactory = databaseFactoryFfiWeb;
   }
+  await ThemeController.instance.loadSavedPreferences();
   await NotificationService.instance.initialize();
   await NotificationService.instance.requestPermissions();
+  await FirebaseSyncService.instance.initialize();
   runApp(const MedRemindApp());
 }
 
@@ -33,46 +36,49 @@ class MedRemindApp extends StatelessWidget {
       builder: (context, _) {
         final fontScale = ThemeController.instance.fontScale;
         final themeMode = ThemeController.instance.themeMode;
+        final palette = ThemeController.instance.palette;
 
         return MaterialApp(
           title: 'MedRemind',
           debugShowCheckedModeBanner: false,
           themeMode: themeMode,
-          // Light Theme (Clean slate, high contrast for seniors)
+          // Soft, calm Light Theme built dynamically from the user's selected palette
           theme: ThemeData(
             useMaterial3: true,
             brightness: Brightness.light,
             colorScheme: ColorScheme.fromSeed(
-              seedColor: const Color(0xFF0F172A),
+              seedColor: palette.lightPrimary,
               brightness: Brightness.light,
-              primary: const Color(0xFF0F172A),
-              secondary: const Color(0xFF0284C7),
-              error: const Color(0xFFDC2626),
-              surface: Colors.white,
+              primary: palette.lightPrimary,
+              onPrimary: palette.lightOnPrimary,
+              secondary: palette.swatchLight,
+              error: const Color(0xFFDC244B),
+              surface: palette.lightSurfaceCard,
             ),
-            scaffoldBackgroundColor: const Color(0xFFF1F5F9),
-            appBarTheme: const AppBarTheme(
+            scaffoldBackgroundColor: palette.lightScaffoldBg,
+            appBarTheme: AppBarTheme(
               centerTitle: false,
-              elevation: 3,
-              backgroundColor: Color(0xFF0F172A),
-              foregroundColor: Colors.white,
+              elevation: 1,
+              backgroundColor: palette.lightAppBarBg,
+              foregroundColor: palette.lightAppBarFg,
             ),
           ),
-          // Dark Theme (Comfortable high contrast, non-glare for low light & senior eyes)
+          // Soft, low-glare Dark Theme tailored specifically to every selected color palette
           darkTheme: ThemeData(
             useMaterial3: true,
             brightness: Brightness.dark,
-            colorScheme: const ColorScheme.dark(
-              primary: Color(0xFF38BDF8),
-              secondary: Color(0xFF38BDF8),
-              surface: Color(0xFF1E293B),
-              error: Color(0xFFEF4444),
+            colorScheme: ColorScheme.dark(
+              primary: palette.darkPrimary,
+              onPrimary: palette.darkOnPrimary,
+              secondary: palette.swatchLight,
+              surface: palette.darkSurfaceCard,
+              error: const Color(0xFFEF536E),
             ),
-            scaffoldBackgroundColor: const Color(0xFF0F172A),
-            appBarTheme: const AppBarTheme(
+            scaffoldBackgroundColor: palette.darkScaffoldBg,
+            appBarTheme: AppBarTheme(
               centerTitle: false,
-              elevation: 3,
-              backgroundColor: Color(0xFF1E293B),
+              elevation: 1,
+              backgroundColor: palette.darkAppBarBg,
               foregroundColor: Colors.white,
             ),
           ),
