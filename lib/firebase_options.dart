@@ -41,31 +41,31 @@ class DefaultFirebaseOptions {
   }
 
   static const FirebaseOptions web = FirebaseOptions(
-    apiKey: 'YOUR_API_KEY',
-    appId: 'YOUR_APP_ID',
-    messagingSenderId: 'YOUR_MESSAGING_SENDER_ID',
-    projectId: 'YOUR_PROJECT_ID',
-    authDomain: 'YOUR_PROJECT_ID.firebaseapp.com',
-    storageBucket: 'YOUR_PROJECT_ID.firebasestorage.app',
+    apiKey: 'AIzaSyDBK64HskOIfz-yAQEca3vsJeFwuaxD07Y',
+    appId: '1:974297083866:web:b058d348b88e8a18401ae3',
+    messagingSenderId: '974297083866',
+    projectId: 'medremind-e9832',
+    authDomain: 'medremind-e9832.firebaseapp.com',
+    storageBucket: 'medremind-e9832.firebasestorage.app',
+    measurementId: 'G-5FZ4R55DX9',
   );
 
   static const FirebaseOptions android = FirebaseOptions(
-    apiKey: 'YOUR_API_KEY',
-    appId: 'YOUR_APP_ID',
-    messagingSenderId: 'YOUR_MESSAGING_SENDER_ID',
-    projectId: 'YOUR_PROJECT_ID',
-    storageBucket: 'YOUR_PROJECT_ID.firebasestorage.app',
+    apiKey: 'AIzaSyCautz0VKO0ZBHWkCqDXmKE4OKv7bG_iew',
+    appId: '1:974297083866:android:68f405011c503f7d401ae3',
+    messagingSenderId: '974297083866',
+    projectId: 'medremind-e9832',
+    storageBucket: 'medremind-e9832.firebasestorage.app',
   );
-
   static const FirebaseOptions ios = FirebaseOptions(
-    apiKey: 'YOUR_API_KEY',
-    appId: 'YOUR_APP_ID',
-    messagingSenderId: 'YOUR_MESSAGING_SENDER_ID',
-    projectId: 'YOUR_PROJECT_ID',
-    storageBucket: 'YOUR_PROJECT_ID.firebasestorage.app',
+    apiKey: 'AIzaSyB7yiAEHxMPJqRIt97O1BbeIbKQ2hDYycg',
+    appId: '1:974297083866:ios:c766ec990bb83431401ae3',
+    messagingSenderId: '974297083866',
+    projectId: 'medremind-e9832',
+    storageBucket: 'medremind-e9832.firebasestorage.app',
+    iosClientId: '974297083866-3bpcors2j0184b5vgkku4f08ig76hnck.apps.googleusercontent.com',
     iosBundleId: 'com.example.medremind',
   );
-
   static const FirebaseOptions macos = FirebaseOptions(
     apiKey: 'YOUR_API_KEY',
     appId: 'YOUR_APP_ID',
@@ -76,11 +76,12 @@ class DefaultFirebaseOptions {
   );
 
   static const FirebaseOptions windows = FirebaseOptions(
-    apiKey: 'YOUR_API_KEY',
-    appId: 'YOUR_APP_ID',
-    messagingSenderId: 'YOUR_MESSAGING_SENDER_ID',
-    projectId: 'YOUR_PROJECT_ID',
-    authDomain: 'YOUR_PROJECT_ID.firebaseapp.com',
-    storageBucket: 'YOUR_PROJECT_ID.firebasestorage.app',
+    apiKey: 'AIzaSyDBK64HskOIfz-yAQEca3vsJeFwuaxD07Y',
+    appId: '1:974297083866:web:ad7c73f218fd43e7401ae3',
+    messagingSenderId: '974297083866',
+    projectId: 'medremind-e9832',
+    authDomain: 'medremind-e9832.firebaseapp.com',
+    storageBucket: 'medremind-e9832.firebasestorage.app',
+    measurementId: 'G-F53LZKDKTW',
   );
 }

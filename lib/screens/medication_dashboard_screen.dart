@@ -178,8 +178,8 @@ class _MedicationDashboardScreenState extends State<MedicationDashboardScreen> {
             Expanded(
               child: Text(
                 willBeTaken
-                    ? 'âœ” ${med.name} taken'
-                    : 'â†© ${med.name} not taken',
+                    ? '✔ ${med.name} taken'
+                    : '↩ ${med.name} not taken',
                 style: const TextStyle(
                   fontSize: 14,
                   fontWeight: FontWeight.bold,
@@ -194,16 +194,16 @@ class _MedicationDashboardScreenState extends State<MedicationDashboardScreen> {
                   await _dbHelper.incrementHydrationGlasses(amount: 1);
                   if (mounted) {
                     ScaffoldMessenger.of(context).showSnackBar(
-                      SnackBar(
+                      const SnackBar(
                         behavior: SnackBarBehavior.floating,
-                        backgroundColor: const Color(0xFF0284C7),
-                        duration: const Duration(seconds: 2),
-                        content: const Row(
+                        backgroundColor: Color(0xFF0284C7),
+                        duration: Duration(seconds: 2),
+                        content: Row(
                           children: [
                             Icon(Icons.water_drop_rounded, color: Colors.white, size: 20),
                             SizedBox(width: 8),
                             Text(
-                              'ðŸ’§ 1 Glass of water logged with dose!',
+                              '💧 1 Glass of water logged with dose!',
                               style: TextStyle(fontWeight: FontWeight.bold, color: Colors.white),
                             ),
                           ],
@@ -236,22 +236,33 @@ class _MedicationDashboardScreenState extends State<MedicationDashboardScreen> {
                   ),
                 ),
               ),
-              const SizedBox(width: 6),
+              const SizedBox(width: 8),
             ],
+            InkWell(
+              onTap: () async {
+                ScaffoldMessenger.of(context).hideCurrentSnackBar();
+                final reverted = med.copyWith(
+                  isTaken: !willBeTaken,
+                  updatedAt: DateTime.now().millisecondsSinceEpoch,
+                  isSynced: false,
+                );
+                await _dbHelper.updateMedication(reverted);
+                await _loadMedications();
+              },
+              borderRadius: BorderRadius.circular(6),
+              child: const Padding(
+                padding: EdgeInsets.symmetric(horizontal: 6, vertical: 4),
+                child: Text(
+                  'UNDO',
+                  style: TextStyle(
+                    color: Colors.amberAccent,
+                    fontSize: 13,
+                    fontWeight: FontWeight.w900,
+                  ),
+                ),
+              ),
+            ),
           ],
-        ),
-        action: SnackBarAction(
-          label: 'UNDO',
-          textColor: Colors.amberAccent,
-          onPressed: () async {
-            final reverted = med.copyWith(
-              isTaken: !willBeTaken,
-              updatedAt: DateTime.now().millisecondsSinceEpoch,
-              isSynced: false,
-            );
-            await _dbHelper.updateMedication(reverted);
-            await _loadMedications();
-          },
         ),
       ),
     );
@@ -284,7 +295,7 @@ class _MedicationDashboardScreenState extends State<MedicationDashboardScreen> {
             const SizedBox(width: 8),
             Expanded(
               child: Text(
-                'âœ” Next day dose logged for ${med.name}! Alarm scheduled for tomorrow.',
+                '✔ Next day dose logged for ${med.name}! Alarm scheduled for tomorrow.',
                 style: const TextStyle(fontWeight: FontWeight.bold, color: Colors.white),
               ),
             ),
@@ -315,7 +326,7 @@ class _MedicationDashboardScreenState extends State<MedicationDashboardScreen> {
         behavior: SnackBarBehavior.floating,
         backgroundColor: const Color(0xFFD97706),
         content: Text(
-          'â° ${med.name} snoozed for 10 minutes.',
+          '⏰ ${med.name} snoozed for 10 minutes.',
           style: const TextStyle(fontWeight: FontWeight.bold, color: Colors.white),
         ),
       ),
@@ -361,7 +372,7 @@ class _MedicationDashboardScreenState extends State<MedicationDashboardScreen> {
         behavior: SnackBarBehavior.floating,
         backgroundColor: const Color(0xFF475569),
         content: Text(
-          'â­ ${med.name} dose marked as skipped.',
+          '⏭ ${med.name} dose marked as skipped.',
           style: const TextStyle(fontWeight: FontWeight.bold, color: Colors.white),
         ),
       ),
@@ -2804,39 +2815,56 @@ class _MedicationDashboardScreenState extends State<MedicationDashboardScreen> {
                                       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
                                       backgroundColor: palette.progressCardBg(isDark),
                                       duration: const Duration(seconds: 5),
-                                      content: Text(
-                                        'Deleted "${deletedMed.name}"',
-                                        style: TextStyle(
-                                          fontSize: 14,
-                                          fontWeight: FontWeight.bold,
-                                          color: palette.progressCardFg(isDark),
-                                        ),
-                                      ),
-                                      action: SnackBarAction(
-                                        label: 'UNDO',
-                                        textColor: const Color(0xFFF6CB52),
-                                        onPressed: () async {
-                                          await _dbHelper.insertMedication(deletedMed);
-                                          await _loadMedications();
-                                          if (!mounted || !context.mounted) return;
-                                          ScaffoldMessenger.of(context).showSnackBar(
-                                            SnackBar(
-                                              behavior: SnackBarBehavior.floating,
-                                              margin: const EdgeInsets.only(left: 12, right: 12, bottom: 12),
-                                              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-                                              backgroundColor: const Color(0xFF50B99B),
-                                              duration: const Duration(seconds: 2),
-                                              content: Text(
-                                                'Restored "${deletedMed.name}"',
-                                                style: const TextStyle(
-                                                  fontSize: 14,
-                                                  fontWeight: FontWeight.bold,
-                                                  color: Colors.white,
+                                      content: Row(
+                                        children: [
+                                          Expanded(
+                                            child: Text(
+                                              'Deleted "${deletedMed.name}"',
+                                              style: TextStyle(
+                                                fontSize: 14,
+                                                fontWeight: FontWeight.bold,
+                                                color: palette.progressCardFg(isDark),
+                                              ),
+                                            ),
+                                          ),
+                                          InkWell(
+                                            onTap: () async {
+                                              ScaffoldMessenger.of(context).hideCurrentSnackBar();
+                                              await _dbHelper.insertMedication(deletedMed);
+                                              await _loadMedications();
+                                              if (!mounted || !context.mounted) return;
+                                              ScaffoldMessenger.of(context).showSnackBar(
+                                                SnackBar(
+                                                  behavior: SnackBarBehavior.floating,
+                                                  margin: const EdgeInsets.only(left: 12, right: 12, bottom: 12),
+                                                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                                                  backgroundColor: const Color(0xFF50B99B),
+                                                  duration: const Duration(seconds: 2),
+                                                  content: Text(
+                                                    'Restored "${deletedMed.name}"',
+                                                    style: const TextStyle(
+                                                      fontSize: 14,
+                                                      fontWeight: FontWeight.bold,
+                                                      color: Colors.white,
+                                                    ),
+                                                  ),
+                                                ),
+                                              );
+                                            },
+                                            borderRadius: BorderRadius.circular(6),
+                                            child: const Padding(
+                                              padding: EdgeInsets.symmetric(horizontal: 6, vertical: 4),
+                                              child: Text(
+                                                'UNDO',
+                                                style: TextStyle(
+                                                  color: Color(0xFFF6CB52),
+                                                  fontSize: 13,
+                                                  fontWeight: FontWeight.w900,
                                                 ),
                                               ),
                                             ),
-                                          );
-                                        },
+                                          ),
+                                        ],
                                       ),
                                     ),
                                   );
