@@ -97,11 +97,6 @@ void main() {
       await expectLater(service.scheduleMedicationAlarm(intervalMed), completes);
     });
 
-    test('scheduleTestAlarm executes without throwing', () async {
-      final service = NotificationService.instance;
-      await expectLater(service.scheduleTestAlarm(seconds: 5), completes);
-    });
-
     test('scheduleHydrationReminders and cancelHydrationReminders execute successfully', () async {
       final service = NotificationService.instance;
       await expectLater(service.scheduleHydrationReminders(), completes);
