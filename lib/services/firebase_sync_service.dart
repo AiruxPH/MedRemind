@@ -51,35 +51,13 @@ class FirebaseSyncService extends ChangeNotifier {
 
     try {
       if (Firebase.apps.isEmpty) {
-        // 1. Check if user saved custom Firebase configuration keys in local SQLite
-        final savedApiKey = await _dbHelper.getAppSetting('firebase_api_key');
-        final savedAppId = await _dbHelper.getAppSetting('firebase_app_id');
-        final savedProjectId = await _dbHelper.getAppSetting('firebase_project_id');
-        final savedSenderId = await _dbHelper.getAppSetting('firebase_sender_id');
-
-        if (savedApiKey != null &&
-            savedApiKey.isNotEmpty &&
-            savedAppId != null &&
-            savedAppId.isNotEmpty &&
-            savedProjectId != null &&
-            savedProjectId.isNotEmpty) {
-          await Firebase.initializeApp(
-            options: FirebaseOptions(
-              apiKey: savedApiKey,
-              appId: savedAppId,
-              messagingSenderId: savedSenderId ?? '',
-              projectId: savedProjectId,
-              authDomain: '$savedProjectId.firebaseapp.com',
-              storageBucket: '$savedProjectId.firebasestorage.app',
-            ),
-          );
-        } else if (DefaultFirebaseOptions.isConfigured) {
-          // 2. Use firebase_options.dart if configured via flutterfire configure
+        if (DefaultFirebaseOptions.isConfigured) {
+          // 1. Use firebase_options.dart configured via flutterfire configure
           await Firebase.initializeApp(
             options: DefaultFirebaseOptions.currentPlatform,
           );
         } else {
-          // 3. Fallback to native platform config (e.g. google-services.json on Android)
+          // 2. Fallback to native platform config (e.g. google-services.json on Android)
           await Firebase.initializeApp();
         }
       }
@@ -105,28 +83,12 @@ class FirebaseSyncService extends ChangeNotifier {
     }
   }
 
-  /// Saves Firebase project configuration keys locally in SQLite and initializes Firebase immediately.
-  Future<bool> saveAndInitializeConfig({
-    required String apiKey,
-    required String appId,
-    required String projectId,
-    required String messagingSenderId,
-  }) async {
-    await _dbHelper.setAppSetting('firebase_api_key', apiKey.trim());
-    await _dbHelper.setAppSetting('firebase_app_id', appId.trim());
-    await _dbHelper.setAppSetting('firebase_project_id', projectId.trim());
-    await _dbHelper.setAppSetting('firebase_sender_id', messagingSenderId.trim());
-
-    _isInitialized = false;
-    return await initialize();
-  }
-
   /// Signs in the user with their Google Account and triggers an immediate two-way cloud sync.
   Future<User?> signInWithGoogle() async {
     final ready = await initialize();
     if (!ready) {
       throw Exception(
-        'Firebase is not configured yet. Please add your Firebase project keys or google-services.json.',
+        'Cloud sync service is currently unavailable. Please check your internet connection and try again.',
       );
     }
 
@@ -198,7 +160,7 @@ class FirebaseSyncService extends ChangeNotifier {
     if (!ready) {
       return const SyncResult(
         success: false,
-        message: 'Firebase is not configured yet.',
+        message: 'Cloud sync service is currently unavailable.',
       );
     }
 

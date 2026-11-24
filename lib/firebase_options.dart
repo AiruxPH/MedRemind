@@ -6,7 +6,7 @@ import 'package:flutter/foundation.dart'
 ///
 /// NOTE: You can overwrite this file automatically by running:
 ///   `flutterfire configure`
-/// Or paste your Firebase project keys below (or via the in-app Firebase Cloud Setup dialog).
+/// Configured for this app's Firebase project.
 class DefaultFirebaseOptions {
   static bool get isConfigured {
     try {

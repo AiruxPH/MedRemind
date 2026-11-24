@@ -1953,25 +1953,10 @@ class _MedicationDashboardScreenState extends State<MedicationDashboardScreen> {
     );
   }
 
-  /// Displays a dialog for Google Account Sign-In, Online Cloud Sync, and optional in-app Firebase key setup.
+  /// Displays a dialog for Google Account Sign-In and Online Cloud Sync.
   Future<void> _showGoogleCloudSyncModal() async {
-    final apiKeyCtrl = TextEditingController(
-      text: await _dbHelper.getAppSetting('firebase_api_key') ?? '',
-    );
-    final appIdCtrl = TextEditingController(
-      text: await _dbHelper.getAppSetting('firebase_app_id') ?? '',
-    );
-    final projectIdCtrl = TextEditingController(
-      text: await _dbHelper.getAppSetting('firebase_project_id') ?? '',
-    );
-    final senderIdCtrl = TextEditingController(
-      text: await _dbHelper.getAppSetting('firebase_sender_id') ?? '',
-    );
-    bool showConfigFields = false;
     bool isWorking = false;
     String? statusMsg;
-
-    if (!mounted) return;
 
     await showDialog<void>(
       context: context,
@@ -2146,11 +2131,11 @@ class _MedicationDashboardScreenState extends State<MedicationDashboardScreen> {
                                     });
                                   }
                                 } catch (e) {
+                                  if (!ctx.mounted) return;
                                   setModalState(() {
                                     isWorking = false;
-                                    showConfigFields = true;
                                     statusMsg =
-                                        'Could not connect to Firebase yet. Enter your Firebase project keys below or add google-services.json.';
+                                        'Could not sign in with Google right now. Please check your internet connection and try again.';
                                   });
                                 }
                               },
@@ -2185,87 +2170,6 @@ class _MedicationDashboardScreenState extends State<MedicationDashboardScreen> {
                             color: Color(0xFF0F172A),
                           ),
                         ),
-                      ),
-                    ],
-
-                    const SizedBox(height: 10),
-                    TextButton.icon(
-                      onPressed: () {
-                        setModalState(() {
-                          showConfigFields = !showConfigFields;
-                        });
-                      },
-                      icon: Icon(
-                        showConfigFields ? Icons.expand_less_rounded : Icons.settings_ethernet_rounded,
-                        size: 18,
-                      ),
-                      label: Text(
-                        showConfigFields ? 'Hide Firebase Project Keys' : 'Configure Firebase Project Keys',
-                        style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w800),
-                      ),
-                    ),
-
-                    if (showConfigFields) ...[
-                      const SizedBox(height: 8),
-                      TextField(
-                        controller: apiKeyCtrl,
-                        decoration: const InputDecoration(
-                          labelText: 'Firebase Web/App API Key',
-                          hintText: 'AIzaSy...',
-                          border: OutlineInputBorder(),
-                          isDense: true,
-                        ),
-                      ),
-                      const SizedBox(height: 8),
-                      TextField(
-                        controller: projectIdCtrl,
-                        decoration: const InputDecoration(
-                          labelText: 'Firebase Project ID',
-                          hintText: 'medremind-xxxxx',
-                          border: OutlineInputBorder(),
-                          isDense: true,
-                        ),
-                      ),
-                      const SizedBox(height: 8),
-                      TextField(
-                        controller: appIdCtrl,
-                        decoration: const InputDecoration(
-                          labelText: 'Firebase App ID',
-                          hintText: '1:123456789:web:abcdef...',
-                          border: OutlineInputBorder(),
-                          isDense: true,
-                        ),
-                      ),
-                      const SizedBox(height: 8),
-                      TextField(
-                        controller: senderIdCtrl,
-                        decoration: const InputDecoration(
-                          labelText: 'Messaging Sender ID (Optional)',
-                          hintText: '123456789',
-                          border: OutlineInputBorder(),
-                          isDense: true,
-                        ),
-                      ),
-                      const SizedBox(height: 10),
-                      ElevatedButton(
-                        onPressed: () async {
-                          final ok = await syncService.saveAndInitializeConfig(
-                            apiKey: apiKeyCtrl.text,
-                            appId: appIdCtrl.text,
-                            projectId: projectIdCtrl.text,
-                            messagingSenderId: senderIdCtrl.text,
-                          );
-                          setModalState(() {
-                            statusMsg = ok
-                                ? '✔ Firebase initialized! You can now tap Sign in with Google.'
-                                : 'Please check your Firebase keys and try again.';
-                          });
-                        },
-                        style: ElevatedButton.styleFrom(
-                          backgroundColor: const Color(0xFF0F172A),
-                          foregroundColor: Colors.white,
-                        ),
-                        child: const Text('SAVE FIREBASE KEYS', style: TextStyle(fontWeight: FontWeight.w800)),
                       ),
                     ],
                   ],
