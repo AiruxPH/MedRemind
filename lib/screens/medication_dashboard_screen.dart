@@ -2134,8 +2134,7 @@ class _MedicationDashboardScreenState extends State<MedicationDashboardScreen> {
                                   if (!ctx.mounted) return;
                                   setModalState(() {
                                     isWorking = false;
-                                    statusMsg =
-                                        'Could not sign in with Google right now. Please check your internet connection and try again.';
+                                    statusMsg = 'Google Sign-In failed: $e';
                                   });
                                 }
                               },

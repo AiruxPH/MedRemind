@@ -104,7 +104,11 @@ class FirebaseSyncService extends ChangeNotifier {
         googleProvider.setCustomParameters({'prompt': 'select_account'});
         userCredential = await FirebaseAuth.instance.signInWithPopup(googleProvider);
       } else {
-        final GoogleSignIn googleSignIn = GoogleSignIn(scopes: ['email']);
+        final GoogleSignIn googleSignIn = GoogleSignIn(
+          scopes: ['email'],
+          serverClientId:
+              '974297083866-aiimabcm9ns6ftdaftu8eq6juq41l7jm.apps.googleusercontent.com',
+        );
         final GoogleSignInAccount? googleUser = await googleSignIn.signIn();
         if (googleUser == null) {
           return null; // User canceled the sign-in flow
