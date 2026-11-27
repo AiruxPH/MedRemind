@@ -2,7 +2,6 @@ import 'package:flutter/material.dart';
 import '../database/database_helper.dart';
 import '../models/adherence_log.dart';
 import '../models/medication.dart';
-import '../services/notification_service.dart';
 import '../services/theme_controller.dart';
 
 /// Screen for Tab 2: "Today's Progress".
@@ -31,6 +30,7 @@ class _TodaysProgressScreenState extends State<TodaysProgressScreen> {
   Future<void> _loadData() async {
     setState(() => _isLoading = true);
     try {
+      await _dbHelper.resetMedicationsForNewDay();
       final meds = await _dbHelper.getAllMedications();
 
       if (mounted) {
@@ -52,9 +52,20 @@ class _TodaysProgressScreenState extends State<TodaysProgressScreen> {
 
   /// Handles marking dose as taken or untaken
   Future<void> _handleToggleTaken(Medication med) async {
+    if (med.isCourseFinished && med.isTaken) return;
     final willBeTaken = !med.isTaken;
+    final today = Medication.todayDateKey();
+    final int? updatedRemaining = med.remainingDoses != null
+        ? (willBeTaken
+            ? (med.remainingDoses! - 1).clamp(0, 99999)
+            : med.remainingDoses! + 1)
+        : null;
+
     final updated = med.copyWith(
       isTaken: willBeTaken,
+      lastTakenDate: willBeTaken ? today : null,
+      clearLastTakenDate: !willBeTaken,
+      remainingDoses: updatedRemaining,
       updatedAt: DateTime.now().millisecondsSinceEpoch,
       isSynced: false,
     );
@@ -136,7 +147,15 @@ class _TodaysProgressScreenState extends State<TodaysProgressScreen> {
     if (confirmed != true) return;
 
     final now = DateTime.now().millisecondsSinceEpoch;
-    await NotificationService.instance.cancelMedicationAlarm(med.id);
+    final today = Medication.todayDateKey();
+    await _dbHelper.updateMedication(
+      med.copyWith(
+        isTaken: true,
+        lastTakenDate: today,
+        updatedAt: now,
+        isSynced: false,
+      ),
+    );
     await _dbHelper.insertAdherenceLog(
       AdherenceLog(
         medicationId: med.id,

@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import '../data/maintenance_medications.dart';
 import '../database/database_helper.dart';
 import '../models/adherence_log.dart';
@@ -59,6 +60,9 @@ class _MedicationDashboardScreenState extends State<MedicationDashboardScreen> {
     try {
       // Clean built-in mock medications so user starts completely clean
       await _dbHelper.cleanMockMedications();
+
+      // Reset daily medications from previous days so reusable schedules restart each day
+      await _dbHelper.resetMedicationsForNewDay();
 
       // Fetch fresh records from SQLite table
       final list = await _dbHelper.getAllMedications();
@@ -121,8 +125,9 @@ class _MedicationDashboardScreenState extends State<MedicationDashboardScreen> {
   }
 
   /// Handles checklist toggle and updates the record directly in SQLite.
-  /// Automatically sets `updatedAt` to current timestamp and `isSynced` to false.
+  /// Sets `lastTakenDate`, adjusts `remainingDoses`, and keeps recurring notifications active.
   Future<void> _handleToggleTaken(Medication med) async {
+    if (med.isCourseFinished && med.isTaken) return;
     final willBeTaken = !med.isTaken;
 
     if (willBeTaken) {
@@ -137,10 +142,18 @@ class _MedicationDashboardScreenState extends State<MedicationDashboardScreen> {
       }
     }
 
+    final today = Medication.todayDateKey();
+    final int? newRemaining = med.remainingDoses != null
+        ? (willBeTaken
+            ? (med.remainingDoses! - 1).clamp(0, 99999)
+            : med.remainingDoses! + 1)
+        : null;
+
     final updatedMed = med.copyWith(
       isTaken: willBeTaken,
-      // Note: _dbHelper.updateMedication will also automatically enforce
-      // updatedAt to current Unix timestamp and isSynced to false!
+      lastTakenDate: willBeTaken ? today : null,
+      clearLastTakenDate: !willBeTaken,
+      remainingDoses: newRemaining,
       updatedAt: DateTime.now().millisecondsSinceEpoch,
       isSynced: false,
     );
@@ -242,7 +255,11 @@ class _MedicationDashboardScreenState extends State<MedicationDashboardScreen> {
               onTap: () async {
                 ScaffoldMessenger.of(context).hideCurrentSnackBar();
                 final reverted = med.copyWith(
-                  isTaken: !willBeTaken,
+                  isTaken: med.isTaken,
+                  lastTakenDate: med.lastTakenDate,
+                  clearLastTakenDate: med.lastTakenDate == null,
+                  remainingDoses: med.remainingDoses,
+                  clearRemainingDoses: med.remainingDoses == null,
                   updatedAt: DateTime.now().millisecondsSinceEpoch,
                   isSynced: false,
                 );
@@ -266,44 +283,6 @@ class _MedicationDashboardScreenState extends State<MedicationDashboardScreen> {
         ),
       ),
     );
-  }
-
-  /// Handles logging taking another dose in the next day for repeating/daily medications
-  Future<void> _handleTookNextDay(Medication med) async {
-    final now = DateTime.now().millisecondsSinceEpoch;
-    await _dbHelper.insertAdherenceLog(
-      AdherenceLog(
-        medicationId: med.id,
-        medicationName: med.name,
-        action: 'taken_next_day',
-        timestamp: now,
-        scheduledTime: med.scheduledTime,
-      ),
-    );
-    // Ensure alarm for next day is scheduled
-    await NotificationService.instance.scheduleMedicationAlarm(med);
-    if (!mounted) return;
-    ScaffoldMessenger.of(context).hideCurrentSnackBar();
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        behavior: SnackBarBehavior.floating,
-        backgroundColor: const Color(0xFF0284C7),
-        duration: const Duration(seconds: 3),
-        content: Row(
-          children: [
-            const Icon(Icons.event_available_rounded, color: Colors.white, size: 20),
-            const SizedBox(width: 8),
-            Expanded(
-              child: Text(
-                '✔ Next day dose logged for ${med.name}! Alarm scheduled for tomorrow.',
-                style: const TextStyle(fontWeight: FontWeight.bold, color: Colors.white),
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-    await _loadMedications();
   }
 
   /// Handles snoozing a medication reminder by 10 minutes
@@ -333,28 +312,17 @@ class _MedicationDashboardScreenState extends State<MedicationDashboardScreen> {
     );
   }
 
-  /// Handles skipping a medication dose
+  /// Marks today's dose as skipped without decrementing `remainingDoses`.
   Future<void> _handleSkip(Medication med) async {
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('Skip Dose?'),
-        content: Text('Are you sure you want to skip ${med.name} for today?'),
-        actions: [
-          TextButton(onPressed: () => Navigator.of(ctx).pop(false), child: const Text('CANCEL')),
-          ElevatedButton(
-            style: ElevatedButton.styleFrom(backgroundColor: const Color(0xFF64748B), foregroundColor: Colors.white),
-            onPressed: () => Navigator.of(ctx).pop(true),
-            child: const Text('SKIP DOSE'),
-          ),
-        ],
-      ),
-    );
-
-    if (confirmed != true) return;
-
     final now = DateTime.now().millisecondsSinceEpoch;
-    await NotificationService.instance.cancelMedicationAlarm(med.id);
+    final today = Medication.todayDateKey();
+    final skippedMed = med.copyWith(
+      isTaken: true,
+      lastTakenDate: today,
+      updatedAt: now,
+      isSynced: false,
+    );
+    await _dbHelper.updateMedication(skippedMed);
     await _dbHelper.insertAdherenceLog(
       AdherenceLog(
         medicationId: med.id,
@@ -364,6 +332,7 @@ class _MedicationDashboardScreenState extends State<MedicationDashboardScreen> {
         scheduledTime: med.scheduledTime,
       ),
     );
+    await _loadMedications();
 
     if (!mounted) return;
     ScaffoldMessenger.of(context).hideCurrentSnackBar();
@@ -371,9 +340,89 @@ class _MedicationDashboardScreenState extends State<MedicationDashboardScreen> {
       SnackBar(
         behavior: SnackBarBehavior.floating,
         backgroundColor: const Color(0xFF475569),
+        duration: const Duration(seconds: 3),
         content: Text(
-          '⏭ ${med.name} dose marked as skipped.',
+          '⏭ ${med.name} skipped for today.',
           style: const TextStyle(fontWeight: FontWeight.bold, color: Colors.white),
+        ),
+      ),
+    );
+  }
+
+  /// Prompts for confirmation and deletes the medication from notifications, SQLite, and Firebase.
+  Future<void> _handleDelete(Medication med) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Delete this medication?'),
+        content: Text('Are you sure you want to delete ${med.name}?'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(false),
+            child: const Text('CANCEL'),
+          ),
+          ElevatedButton(
+            style: ElevatedButton.styleFrom(
+              backgroundColor: const Color(0xFFDC2626),
+              foregroundColor: Colors.white,
+            ),
+            onPressed: () => Navigator.of(ctx).pop(true),
+            child: const Text('DELETE'),
+          ),
+        ],
+      ),
+    );
+
+    if (confirmed != true) return;
+
+    await NotificationService.instance.cancelMedicationAlarm(med.id);
+    await _dbHelper.deleteMedication(med.id);
+    await FirebaseSyncService.instance.deleteRemoteMedication(med.id);
+    await _loadMedications();
+
+    if (!mounted) return;
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final palette = ThemeController.instance.palette;
+    ScaffoldMessenger.of(context).hideCurrentSnackBar();
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        behavior: SnackBarBehavior.floating,
+        margin: const EdgeInsets.only(left: 12, right: 12, bottom: 12),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+        backgroundColor: palette.progressCardBg(isDark),
+        duration: const Duration(seconds: 5),
+        content: Row(
+          children: [
+            Expanded(
+              child: Text(
+                'Deleted "${med.name}"',
+                style: TextStyle(
+                  fontSize: 14,
+                  fontWeight: FontWeight.bold,
+                  color: palette.progressCardFg(isDark),
+                ),
+              ),
+            ),
+            InkWell(
+              onTap: () async {
+                ScaffoldMessenger.of(context).hideCurrentSnackBar();
+                await _dbHelper.insertMedication(med);
+                await _loadMedications();
+              },
+              borderRadius: BorderRadius.circular(6),
+              child: const Padding(
+                padding: EdgeInsets.symmetric(horizontal: 6, vertical: 4),
+                child: Text(
+                  'UNDO',
+                  style: TextStyle(
+                    color: Color(0xFFF6CB52),
+                    fontSize: 13,
+                    fontWeight: FontWeight.w900,
+                  ),
+                ),
+              ),
+            ),
+          ],
         ),
       ),
     );
@@ -631,27 +680,56 @@ class _MedicationDashboardScreenState extends State<MedicationDashboardScreen> {
     );
   }
 
-  /// Displays senior-friendly centered modal popup to insert a new medication into SQLite.
-  /// Automatically sets `updatedAt` to current timestamp and `isSynced` to false.
-  Future<void> _showAddMedicationDialog() async {
-    final nameController = TextEditingController();
-    final dosageController = TextEditingController(text: '500mg');
-    final instructionController = TextEditingController();
-    final emergencySafetyInfoController = TextEditingController();
+  /// Displays senior-friendly centered modal to insert a new medication into SQLite.
+  Future<void> _showAddMedicationDialog() => _showAddOrEditMedicationDialog();
+
+  /// Displays senior-friendly centered modal to insert or edit a medication in SQLite.
+  Future<void> _showAddOrEditMedicationDialog({Medication? existing}) async {
+    final isEditing = existing != null;
+    final nameController = TextEditingController(text: existing?.name ?? '');
+    final dosageController = TextEditingController(text: existing?.dosage ?? '500mg');
+    final instructionController = TextEditingController(text: existing?.instructions ?? '');
+    final totalDosesController = TextEditingController(
+      text: existing?.remainingDoses != null ? '${existing!.remainingDoses}' : '',
+    );
 
     // Delivery Form: 'Tablet', 'Inhaler', 'Skin Patch', 'Injection', 'Liquid Drops'
-    String selectedMedicineType = 'Tablet';
+    String selectedMedicineType = existing?.category ?? 'Tablet';
 
-    // Schedule Type: 'daily' (Every 1 Day), 'time' (Alarm Clock Time), 'interval' (Every X Hours)
+    // Schedule Type: 'daily' (Every 1 Day), 'time' (Notification Time), 'interval' (Every X Hours)
     String scheduleType = 'daily';
     int selectedIntervalHours = 8;
     TimeOfDay selectedSpecificTime = const TimeOfDay(hour: 8, minute: 0);
+
+    if (existing != null) {
+      final rawSched = existing.scheduledTime.trim();
+      final lowerSched = rawSched.toLowerCase();
+      if (lowerSched.contains('every') && lowerSched.contains('hour')) {
+        scheduleType = 'interval';
+        final m = RegExp(r'(\d+)').firstMatch(lowerSched);
+        if (m != null) {
+          selectedIntervalHours = int.parse(m.group(1)!);
+        }
+      } else {
+        scheduleType = lowerSched.startsWith('every 1 day') ? 'daily' : 'time';
+        final timeMatch = RegExp(r'(\d{1,2}):(\d{2})').firstMatch(rawSched);
+        if (timeMatch != null) {
+          int h = int.parse(timeMatch.group(1)!);
+          final min = int.parse(timeMatch.group(2)!);
+          final isPM = rawSched.toUpperCase().contains('PM');
+          final isAM = rawSched.toUpperCase().contains('AM');
+          if (isPM && h < 12) h += 12;
+          if (isAM && h == 12) h = 0;
+          selectedSpecificTime = TimeOfDay(hour: h, minute: min);
+        }
+      }
+    }
 
     // Collapsible Schedule section, open by default
     bool isScheduleExpanded = true;
 
     List<MedicineSuggestion> liveSuggestions = [];
-    bool isSuggestionSelected = false;
+    bool isSuggestionSelected = isEditing;
 
     // Helper to set preset dosage directly with unit included
     void parsePresetDosage(String rawDosage) {
@@ -719,20 +797,14 @@ class _MedicationDashboardScreenState extends State<MedicationDashboardScreen> {
                     : formatClockTime(selectedSpecificTime));
 
             final isHighRiskDetected =
-                detectEmergencySafetyWarning(nameController.text.trim()) != null;
+                Medication.isHighRiskDrugName(nameController.text.trim());
 
             final currentDosageGuide = getDosageGuide(nameController.text.trim());
 
             void onDrugNameChanged(String val) {
-              final autoWarning = detectEmergencySafetyWarning(val);
               setModalState(() {
                 isSuggestionSelected = false;
                 liveSuggestions = getLiveMedicineSuggestions(val);
-                if (autoWarning != null && autoWarning.isNotEmpty) {
-                  emergencySafetyInfoController.text = autoWarning;
-                } else {
-                  emergencySafetyInfoController.clear();
-                }
               });
             }
 
@@ -744,17 +816,6 @@ class _MedicationDashboardScreenState extends State<MedicationDashboardScreen> {
                 parsePresetDosage(suggestion.defaultDosage ?? '');
                 instructionController.text = suggestion.defaultInstructions ?? '';
                 selectedMedicineType = suggestion.category;
-                if (suggestion.emergencySafetyInfo != null &&
-                    suggestion.emergencySafetyInfo!.isNotEmpty) {
-                  emergencySafetyInfoController.text = suggestion.emergencySafetyInfo!;
-                } else {
-                  final autoWarning = detectEmergencySafetyWarning(suggestion.name);
-                  if (autoWarning != null && autoWarning.isNotEmpty) {
-                    emergencySafetyInfoController.text = autoWarning;
-                  } else {
-                    emergencySafetyInfoController.clear();
-                  }
-                }
 
                 final sched = suggestion.defaultSchedule;
                 if (sched != null && sched.startsWith('Every 1 Day')) {
@@ -810,7 +871,7 @@ class _MedicationDashboardScreenState extends State<MedicationDashboardScreen> {
                           children: [
                             Expanded(
                               child: Text(
-                                'Add Medication',
+                                isEditing ? 'Edit Medication' : 'Add Medication',
                                 style: TextStyle(
                                   fontSize: 24,
                                   fontWeight: FontWeight.w900,
@@ -908,12 +969,6 @@ class _MedicationDashboardScreenState extends State<MedicationDashboardScreen> {
                                           parsePresetDosage(preset.defaultDosage);
                                           instructionController.text = preset.defaultInstructions;
                                           selectedMedicineType = preset.category;
-                                          if (preset.emergencySafetyInfo != null) {
-                                            emergencySafetyInfoController.text =
-                                                preset.emergencySafetyInfo!;
-                                          } else {
-                                            emergencySafetyInfoController.clear();
-                                          }
 
                                           if (preset.defaultSchedule.startsWith('Every 1 Day')) {
                                             scheduleType = 'daily';
@@ -1708,7 +1763,7 @@ class _MedicationDashboardScreenState extends State<MedicationDashboardScreen> {
                         ),
                         const SizedBox(height: 14),
 
-                        // EMERGENCY SAFETY & OVERDOSE WARNING SECTION
+                        // HIGH-RISK NOTICE BANNER (Only driven by strict hardcoded drug list)
                         if (isHighRiskDetected) ...[
                           Container(
                             padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
@@ -1723,7 +1778,7 @@ class _MedicationDashboardScreenState extends State<MedicationDashboardScreen> {
                                 const SizedBox(width: 8),
                                 Expanded(
                                   child: Text(
-                                    'HIGH-RISK DRUG: Emergency overdose safety warning automatically populated.',
+                                    'HIGH-RISK DRUG: Dose limit & overdose warning will be shown on card.',
                                     style: TextStyle(
                                       fontSize: 12,
                                       fontWeight: FontWeight.w800,
@@ -1734,64 +1789,34 @@ class _MedicationDashboardScreenState extends State<MedicationDashboardScreen> {
                               ],
                             ),
                           ),
-                          const SizedBox(height: 8),
+                          const SizedBox(height: 14),
                         ],
 
-                        // Multiline Expandable Emergency Safety Info with Help Tooltip
+                        // Optional numeric input for finite medication courses
                         TextField(
-                          controller: emergencySafetyInfoController,
-                          minLines: 2,
-                          maxLines: 5,
-                          keyboardType: TextInputType.multiline,
-                          style: TextStyle(
-                            fontSize: 14,
-                            fontWeight: FontWeight.w700,
-                            color: isHighRiskDetected
-                                ? (isDark ? const Color(0xFFFCA5A5) : const Color(0xFF991B1B))
-                                : fieldText,
-                          ),
+                          controller: totalDosesController,
+                          keyboardType: TextInputType.number,
+                          inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+                          style: TextStyle(fontSize: 15, fontWeight: FontWeight.bold, color: fieldText),
                           decoration: InputDecoration(
-                            labelText: isHighRiskDetected
-                                ? '⚠️ Emergency Safety Info / Overdose Warning'
-                                : 'Emergency Safety Info (Optional)',
-                            labelStyle: TextStyle(
-                              fontWeight: FontWeight.w800,
-                              color: isHighRiskDetected ? const Color(0xFFDC2626) : fieldLabel,
-                            ),
+                            labelText: 'Total Tablets/Doses (leave blank for daily)',
+                            labelStyle: TextStyle(fontWeight: FontWeight.w700, color: fieldLabel),
+                            hintText: 'e.g. 21 for a 7-day course',
                             hintStyle: TextStyle(fontWeight: FontWeight.w600, color: fieldHint),
-                            suffixIcon: Tooltip(
-                              triggerMode: TooltipTriggerMode.tap,
-                              message: 'Critical safety information, maximum safe daily limit, or overdose warning signs.',
-                              child: Icon(
-                                Icons.help_outline_rounded,
-                                color: isHighRiskDetected ? const Color(0xFFDC2626) : const Color(0xFF64748B),
-                                size: 20,
-                              ),
-                            ),
                             filled: true,
-                            fillColor: isHighRiskDetected
-                                ? (isDark ? const Color(0xFF450A0A) : const Color(0xFFFFF1F2))
-                                : fieldBg,
+                            fillColor: fieldBg,
                             border: OutlineInputBorder(
                               borderRadius: BorderRadius.circular(10),
-                              borderSide: BorderSide(
-                                color: isHighRiskDetected ? const Color(0xFFDC2626) : fieldBorder,
-                                width: 2,
-                              ),
+                              borderSide: BorderSide(color: fieldBorder, width: 2),
                             ),
                             enabledBorder: OutlineInputBorder(
                               borderRadius: BorderRadius.circular(10),
-                              borderSide: BorderSide(
-                                color: isHighRiskDetected ? const Color(0xFFDC2626) : fieldBorder,
-                                width: 1.8,
-                              ),
+                              borderSide: BorderSide(color: fieldBorder, width: 1.8),
                             ),
                             focusedBorder: OutlineInputBorder(
                               borderRadius: BorderRadius.circular(10),
                               borderSide: BorderSide(
-                                color: isHighRiskDetected
-                                    ? const Color(0xFFDC2626)
-                                    : (isDark ? const Color(0xFF38BDF8) : const Color(0xFF0F172A)),
+                                color: isDark ? const Color(0xFF38BDF8) : const Color(0xFF0F172A),
                                 width: 2.2,
                               ),
                             ),
@@ -1859,28 +1884,47 @@ class _MedicationDashboardScreenState extends State<MedicationDashboardScreen> {
                                 return;
                               }
 
-                              final safetyInfo = emergencySafetyInfoController.text.trim();
                               final finalDosage = dosageController.text.trim().isNotEmpty
                                   ? dosageController.text.trim()
                                   : (selectedMedicineType == 'Injection' ? '200mg' : '500mg');
+                              final finalInstructions = instructionController.text.trim().isEmpty
+                                  ? 'Take as prescribed.'
+                                  : instructionController.text.trim();
+                              final parsedDoses = int.tryParse(totalDosesController.text.trim());
+                              final int? finalRemainingDoses =
+                                  (parsedDoses != null && parsedDoses > 0) ? parsedDoses : null;
 
-                              final newMed = Medication(
-                                id: 'med_${DateTime.now().millisecondsSinceEpoch}',
-                                name: name,
-                                dosage: finalDosage,
-                                scheduledTime: finalScheduleString,
-                                instructions: instructionController.text.trim().isEmpty
-                                    ? 'Take as prescribed.'
-                                    : instructionController.text.trim(),
-                                category: selectedMedicineType,
-                                isTaken: false,
-                                updatedAt: DateTime.now().millisecondsSinceEpoch,
-                                isSynced: false,
-                                emergencySafetyInfo: safetyInfo.isNotEmpty ? safetyInfo : null,
-                                customWarning: safetyInfo.isNotEmpty ? safetyInfo : null,
-                              );
+                              if (isEditing) {
+                                final updatedMed = existing.copyWith(
+                                  name: name,
+                                  dosage: finalDosage,
+                                  scheduledTime: finalScheduleString,
+                                  instructions: finalInstructions,
+                                  category: selectedMedicineType,
+                                  remainingDoses: finalRemainingDoses,
+                                  clearRemainingDoses: finalRemainingDoses == null,
+                                  updatedAt: DateTime.now().millisecondsSinceEpoch,
+                                  isSynced: false,
+                                );
+                                await NotificationService.instance
+                                    .cancelMedicationAlarm(existing.id);
+                                await _dbHelper.updateMedication(updatedMed);
+                              } else {
+                                final newMed = Medication(
+                                  id: 'med_${DateTime.now().millisecondsSinceEpoch}',
+                                  name: name,
+                                  dosage: finalDosage,
+                                  scheduledTime: finalScheduleString,
+                                  instructions: finalInstructions,
+                                  category: selectedMedicineType,
+                                  isTaken: false,
+                                  updatedAt: DateTime.now().millisecondsSinceEpoch,
+                                  isSynced: false,
+                                  remainingDoses: finalRemainingDoses,
+                                );
+                                await _dbHelper.insertMedication(newMed);
+                              }
 
-                              await _dbHelper.insertMedication(newMed);
                               if (ctx.mounted) {
                                 Navigator.of(ctx).pop();
                               }
@@ -1891,9 +1935,9 @@ class _MedicationDashboardScreenState extends State<MedicationDashboardScreen> {
                               foregroundColor: Colors.white,
                               shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
                             ),
-                            child: const Text(
-                              'SAVE TO LIST',
-                              style: TextStyle(fontSize: 16, fontWeight: FontWeight.w900),
+                            child: Text(
+                              isEditing ? 'SAVE CHANGES' : 'SAVE TO LIST',
+                              style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w900),
                             ),
                           ),
                         ),
@@ -2181,7 +2225,7 @@ class _MedicationDashboardScreenState extends State<MedicationDashboardScreen> {
     );
   }
 
-  /// Logo-only Sync button that expands for 3 seconds when sync succeeds
+  /// Single compact Synced / Saved Locally status pill in the top AppBar
   Widget _buildSyncButton() {
     return ListenableBuilder(
       listenable: FirebaseSyncService.instance,
@@ -2190,34 +2234,29 @@ class _MedicationDashboardScreenState extends State<MedicationDashboardScreen> {
         final palette = ThemeController.instance.palette;
         final isSignedIn = FirebaseSyncService.instance.isSignedIn;
         final isSyncing = FirebaseSyncService.instance.isSyncing;
+        final isSynced = isSignedIn && _unsyncedCount == 0;
         final fg = palette.appBarFg(isDark);
 
         return Tooltip(
           triggerMode: TooltipTriggerMode.tap,
-          message: _isSyncSuccessExpanded
-              ? 'Synced'
+          message: isSynced
+              ? 'Synced with Google Cloud'
               : (isSignedIn
-                  ? (_unsyncedCount > 0 ? 'Sync $_unsyncedCount changes to Google Cloud' : 'Synced with Google Cloud')
-                  : 'Tap to Sign in with Google & Sync Online'),
+                  ? 'Tap to sync $_unsyncedCount local changes'
+                  : 'Saved Locally • Tap to Sign in & Sync Online'),
           child: InkWell(
             onTap: isSyncing ? null : _syncOfflineChanges,
-            borderRadius: BorderRadius.circular(8),
+            borderRadius: BorderRadius.circular(20),
             child: AnimatedContainer(
-              duration: const Duration(milliseconds: 250),
-              curve: Curves.easeInOut,
-              padding: EdgeInsets.symmetric(
-                horizontal: _isSyncSuccessExpanded ? 10 : 8,
-                vertical: 6,
-              ),
+              duration: const Duration(milliseconds: 220),
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
               decoration: BoxDecoration(
-                color: _isSyncSuccessExpanded
+                color: (isSynced || _isSyncSuccessExpanded)
                     ? const Color(0xFF50B99B)
-                    : (_unsyncedCount > 0
-                        ? const Color(0xFFF3B816)
-                        : fg.withValues(alpha: 0.14)),
-                borderRadius: BorderRadius.circular(8),
+                    : fg.withValues(alpha: 0.14),
+                borderRadius: BorderRadius.circular(20),
                 border: Border.all(
-                  color: _isSyncSuccessExpanded
+                  color: (isSynced || _isSyncSuccessExpanded)
                       ? const Color(0xFF76C8B1)
                       : fg.withValues(alpha: 0.28),
                   width: 1.2,
@@ -2227,26 +2266,22 @@ class _MedicationDashboardScreenState extends State<MedicationDashboardScreen> {
                 mainAxisSize: MainAxisSize.min,
                 children: [
                   Icon(
-                    _isSyncSuccessExpanded
-                        ? Icons.check_circle_rounded
-                        : (_unsyncedCount > 0 ? Icons.sync_rounded : Icons.cloud_done_rounded),
-                    color: _unsyncedCount > 0 && !_isSyncSuccessExpanded
-                        ? const Color(0xFF1E293B)
-                        : (_isSyncSuccessExpanded ? Colors.white : fg),
-                    size: 18,
+                    (isSynced || _isSyncSuccessExpanded)
+                        ? Icons.cloud_done_rounded
+                        : Icons.cloud_off_rounded,
+                    color: (isSynced || _isSyncSuccessExpanded) ? Colors.white : fg,
+                    size: 16,
                   ),
-                  if (_isSyncSuccessExpanded) ...[
-                    const SizedBox(width: 5),
-                    const Text(
-                      'Synced',
-                      style: TextStyle(
-                        color: Colors.white,
-                        fontSize: 12,
-                        fontWeight: FontWeight.w900,
-                        letterSpacing: 0.3,
-                      ),
+                  const SizedBox(width: 5),
+                  Text(
+                    (isSynced || _isSyncSuccessExpanded) ? 'Synced' : 'Saved Locally',
+                    style: TextStyle(
+                      color: (isSynced || _isSyncSuccessExpanded) ? Colors.white : fg,
+                      fontSize: 11.5,
+                      fontWeight: FontWeight.w800,
+                      letterSpacing: 0.2,
                     ),
-                  ],
+                  ),
                 ],
               ),
             ),
@@ -2523,27 +2558,14 @@ class _MedicationDashboardScreenState extends State<MedicationDashboardScreen> {
           tooltip: 'Menu',
           onPressed: () => _scaffoldKey.currentState?.openDrawer(),
         ),
-        title: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              'MedRemind',
-              style: TextStyle(
-                fontSize: 20,
-                fontWeight: FontWeight.w900,
-                letterSpacing: 0.3,
-                color: palette.appBarFg(isDark),
-              ),
-            ),
-            Text(
-              'Offline Local Storage',
-              style: TextStyle(
-                fontSize: 12,
-                color: palette.appBarSubtitle(isDark),
-                fontWeight: FontWeight.w600,
-              ),
-            ),
-          ],
+        title: Text(
+          'MedRemind',
+          style: TextStyle(
+            fontSize: 20,
+            fontWeight: FontWeight.w900,
+            letterSpacing: 0.3,
+            color: palette.appBarFg(isDark),
+          ),
         ),
         actions: [
           Padding(
@@ -2644,148 +2666,90 @@ class _MedicationDashboardScreenState extends State<MedicationDashboardScreen> {
                         ),
                       ),
                     )
-                  else
-                    SliverPadding(
-                      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-                      sliver: SliverList(
-                        delegate: SliverChildBuilderDelegate(
-                          (itemContext, index) {
-                            final med = filtered[index];
-                            return Padding(
+                  else ...[
+                    Builder(
+                      builder: (context) {
+                        final activeMeds = filtered
+                            .where((m) => !m.isTaken && !m.isCourseFinished)
+                            .toList();
+                        final completedMeds = filtered
+                            .where((m) => m.isTaken || m.isCourseFinished)
+                            .toList();
+                        final items = <Widget>[
+                          ...activeMeds.map(
+                            (med) => Padding(
                               padding: const EdgeInsets.only(bottom: 12.0),
-                              child: Dismissible(
-                                key: ValueKey(med.id),
-                                direction: DismissDirection.endToStart,
-                                background: Container(
-                                  alignment: Alignment.centerRight,
-                                  padding: const EdgeInsets.only(right: 24),
-                                  decoration: BoxDecoration(
-                                    color: const Color(0xFFDC2626),
-                                    borderRadius: BorderRadius.circular(18),
-                                  ),
-                                  child: const Row(
-                                    mainAxisAlignment: MainAxisAlignment.end,
-                                    children: [
-                                      Icon(Icons.delete_forever, color: Colors.white, size: 30),
-                                      SizedBox(width: 8),
-                                      Text(
-                                        'DELETE',
-                                        style: TextStyle(
-                                          color: Colors.white,
-                                          fontWeight: FontWeight.w900,
-                                          fontSize: 16,
-                                        ),
-                                      ),
-                                    ],
-                                  ),
-                                ),
-                                confirmDismiss: (direction) async {
-                                  return await showDialog<bool>(
-                                    context: context,
-                                    builder: (ctx) => AlertDialog(
-                                      title: const Text('Delete Medication?'),
-                                      content: Text('Are you sure you want to delete ${med.name}?'),
-                                      actions: [
-                                        TextButton(
-                                          onPressed: () => Navigator.of(ctx).pop(false),
-                                          child: const Text('CANCEL'),
-                                        ),
-                                        ElevatedButton(
-                                          style: ElevatedButton.styleFrom(
-                                            backgroundColor: const Color(0xFFDC2626),
-                                            foregroundColor: Colors.white,
-                                          ),
-                                          onPressed: () => Navigator.of(ctx).pop(true),
-                                          child: const Text('DELETE'),
-                                        ),
-                                      ],
+                              child: MedicationCard(
+                                medication: med,
+                                onToggleTaken: () => _handleToggleTaken(med),
+                                onEdit: () =>
+                                    _showAddOrEditMedicationDialog(existing: med),
+                                onSnooze: () => _handleSnooze(med),
+                                onSkipToday: () => _handleSkip(med),
+                                onDelete: () => _handleDelete(med),
+                              ),
+                            ),
+                          ),
+                          if (completedMeds.isNotEmpty) ...[
+                            Padding(
+                              padding: const EdgeInsets.symmetric(vertical: 8.0),
+                              child: Row(
+                                children: [
+                                  Expanded(
+                                    child: Divider(
+                                      thickness: 1,
+                                      color: palette.border(isDark),
                                     ),
-                                  );
-                                },
-                                onDismissed: (_) async {
-                                  final deletedMed = med;
-                                  await _dbHelper.deleteMedication(deletedMed.id);
-                                  await FirebaseSyncService.instance.deleteRemoteMedication(deletedMed.id);
-                                  await _loadMedications();
-
-                                  if (!mounted || !context.mounted) return;
-
-                                  ScaffoldMessenger.of(context).hideCurrentSnackBar();
-                                  ScaffoldMessenger.of(context).showSnackBar(
-                                    SnackBar(
-                                      behavior: SnackBarBehavior.floating,
-                                      margin: const EdgeInsets.only(left: 12, right: 12, bottom: 12),
-                                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-                                      backgroundColor: palette.progressCardBg(isDark),
-                                      duration: const Duration(seconds: 5),
-                                      content: Row(
-                                        children: [
-                                          Expanded(
-                                            child: Text(
-                                              'Deleted "${deletedMed.name}"',
-                                              style: TextStyle(
-                                                fontSize: 14,
-                                                fontWeight: FontWeight.bold,
-                                                color: palette.progressCardFg(isDark),
-                                              ),
-                                            ),
-                                          ),
-                                          InkWell(
-                                            onTap: () async {
-                                              ScaffoldMessenger.of(context).hideCurrentSnackBar();
-                                              await _dbHelper.insertMedication(deletedMed);
-                                              await _loadMedications();
-                                              if (!mounted || !context.mounted) return;
-                                              ScaffoldMessenger.of(context).showSnackBar(
-                                                SnackBar(
-                                                  behavior: SnackBarBehavior.floating,
-                                                  margin: const EdgeInsets.only(left: 12, right: 12, bottom: 12),
-                                                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-                                                  backgroundColor: const Color(0xFF50B99B),
-                                                  duration: const Duration(seconds: 2),
-                                                  content: Text(
-                                                    'Restored "${deletedMed.name}"',
-                                                    style: const TextStyle(
-                                                      fontSize: 14,
-                                                      fontWeight: FontWeight.bold,
-                                                      color: Colors.white,
-                                                    ),
-                                                  ),
-                                                ),
-                                              );
-                                            },
-                                            borderRadius: BorderRadius.circular(6),
-                                            child: const Padding(
-                                              padding: EdgeInsets.symmetric(horizontal: 6, vertical: 4),
-                                              child: Text(
-                                                'UNDO',
-                                                style: TextStyle(
-                                                  color: Color(0xFFF6CB52),
-                                                  fontSize: 13,
-                                                  fontWeight: FontWeight.w900,
-                                                ),
-                                              ),
-                                            ),
-                                          ),
-                                        ],
+                                  ),
+                                  Padding(
+                                    padding: const EdgeInsets.symmetric(horizontal: 10.0),
+                                    child: Text(
+                                      'COMPLETED TODAY',
+                                      style: TextStyle(
+                                        fontSize: 11,
+                                        fontWeight: FontWeight.w900,
+                                        letterSpacing: 1.0,
+                                        color: palette.textSecondary(isDark),
                                       ),
                                     ),
-                                  );
-                                },
+                                  ),
+                                  Expanded(
+                                    child: Divider(
+                                      thickness: 1,
+                                      color: palette.border(isDark),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                            ...completedMeds.map(
+                              (med) => Padding(
+                                padding: const EdgeInsets.only(bottom: 12.0),
                                 child: MedicationCard(
                                   medication: med,
                                   onToggleTaken: () => _handleToggleTaken(med),
-                                  onTookNextDay: () => _handleTookNextDay(med),
+                                  onEdit: () =>
+                                      _showAddOrEditMedicationDialog(existing: med),
                                   onSnooze: () => _handleSnooze(med),
-                                  onSkip: () => _handleSkip(med),
+                                  onSkipToday: () => _handleSkip(med),
+                                  onDelete: () => _handleDelete(med),
                                 ),
                               ),
-                            );
-                          },
-                          childCount: filtered.length,
-                        ),
-                      ),
+                            ),
+                          ],
+                        ];
+                        return SliverPadding(
+                          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                          sliver: SliverList(
+                            delegate: SliverChildBuilderDelegate(
+                              (itemContext, index) => items[index],
+                              childCount: items.length,
+                            ),
+                          ),
+                        );
+                      },
                     ),
+                  ],
                   const SliverToBoxAdapter(
                     child: SizedBox(height: 80), // Spacing for FAB
                   ),

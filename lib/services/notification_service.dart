@@ -22,12 +22,12 @@ class NotificationService {
 
   bool _isInitialized = false;
 
-  /// High-priority notification channel dedicated to medication alarms with sound only
+  /// High-priority notification channel dedicated to medication reminders with sound
   static const AndroidNotificationChannel _alarmChannel = AndroidNotificationChannel(
     'medremind_alarms_sound_channel',
-    'Medication Alarms',
-    description: 'High-priority daily medication alarms with audio chime',
-    importance: Importance.max,
+    'Medication Reminders',
+    description: 'Daily and interval medication reminder notifications with audio chime',
+    importance: Importance.high,
     playSound: true,
   );
 
@@ -182,15 +182,22 @@ class NotificationService {
     };
   }
 
-  /// Schedules an exact daily alarm based on the medication's scheduled time string.
+  /// Schedules a recurring local reminder based on the medication's scheduled time string.
   ///
   /// Supports both exact clock times (e.g. "08:00 AM") and interval schedules (e.g. "Every 8 Hours").
-  /// Repeats at the exact time and uses `AndroidScheduleMode.exactAllowWhileIdle`
-  /// with automatic fallback to `inexactAllowWhileIdle`.
-  Future<void> scheduleMedicationAlarm(Medication med) async {
+  /// Uses standard local notifications (no alarm clock full-screen intent).
+  Future<void> scheduleMedicationAlarm(
+    Medication med, {
+    bool forNextOccurrence = false,
+  }) async {
     // Ensure service is initialized and synchronized with device clock
     await initialize();
     await syncDeviceTimezone();
+
+    if (med.isCourseFinished) {
+      await cancelMedicationAlarm(med.id);
+      return;
+    }
 
     if (!isPlatformAvailable) {
       debugPrint('Local notifications platform not registered in current runtime.');
@@ -207,37 +214,43 @@ class NotificationService {
       final int intervalHours = match != null ? int.parse(match.group(1)!) : 8;
       final now = tz.TZDateTime.now(tz.local);
       scheduledDate = now.add(Duration(hours: intervalHours));
-      debugPrint('Interval alarm scheduled: next dose for ${med.name} in $intervalHours hours at $scheduledDate');
+      debugPrint('Interval reminder scheduled: next dose for ${med.name} in $intervalHours hours at $scheduledDate');
     } else {
       // Parse clock time (e.g., "08:00 AM", "2:30 PM", "14:30")
       final timeOfDay = _parseTimeString(med.scheduledTime);
-      scheduledDate = _nextInstanceOfTime(timeOfDay.hour, timeOfDay.minute);
-      debugPrint('Clock alarm scheduled: next dose for ${med.name} at $scheduledDate');
+      if (forNextOccurrence) {
+        final now = tz.TZDateTime.now(tz.local);
+        scheduledDate = tz.TZDateTime(
+          tz.local,
+          now.year,
+          now.month,
+          now.day,
+          timeOfDay.hour,
+          timeOfDay.minute,
+          0,
+        ).add(const Duration(days: 1));
+      } else {
+        scheduledDate = _nextInstanceOfTime(timeOfDay.hour, timeOfDay.minute);
+      }
+      debugPrint('Daily reminder scheduled: next dose for ${med.name} at $scheduledDate');
     }
 
     // Generate unique stable notification ID from medication id
     final int notificationId = med.id.hashCode.abs() % 2147483647;
 
-    // High-contrast, high-priority alarm notification details (sound only)
+    // Standard local reminder notification details (no alarm clock features)
     final AndroidNotificationDetails androidDetails = AndroidNotificationDetails(
       _alarmChannel.id,
       _alarmChannel.name,
       channelDescription: _alarmChannel.description,
-      importance: Importance.max,
+      importance: Importance.high,
       priority: Priority.high,
       playSound: true,
-      fullScreenIntent: true,
       visibility: NotificationVisibility.public,
       actions: <AndroidNotificationAction>[
         const AndroidNotificationAction(
           'action_taken',
           'TAKEN',
-          showsUserInterface: false,
-          cancelNotification: true,
-        ),
-        const AndroidNotificationAction(
-          'action_next_day',
-          'TOOK NEXT DAY (+1)',
           showsUserInterface: false,
           cancelNotification: true,
         ),
@@ -254,8 +267,7 @@ class NotificationService {
           cancelNotification: true,
         ),
       ],
-      category: AndroidNotificationCategory.alarm,
-      audioAttributesUsage: AudioAttributesUsage.alarm,
+      category: AndroidNotificationCategory.reminder,
       color: med.isHighRisk ? const Color(0xFFDC2626) : const Color(0xFF0F172A),
       styleInformation: BigTextStyleInformation(
         med.isHighRisk
@@ -263,7 +275,7 @@ class NotificationService {
             : 'Dosage: ${med.dosage}\nInstructions: ${med.instructions}',
         contentTitle: med.isHighRisk
             ? '⚠️ OVERDOSE WARNING: Time for ${med.name}'
-            : '⏰ Time for ${med.name}',
+            : 'Medication Reminder: ${med.name}',
         summaryText: med.scheduledTime,
       ),
     );
@@ -274,7 +286,7 @@ class NotificationService {
 
     final String notificationTitle = med.isHighRisk
         ? '⚠️ OVERDOSE ALERT: ${med.name}'
-        : '⏰ Medication Reminder: ${med.name}';
+        : 'Medication Reminder: ${med.name}';
 
     final String notificationBody = med.isHighRisk
         ? '${med.dosage} - STRICT OVERDOSE LIMIT. Check instructions.'
@@ -323,8 +335,18 @@ class NotificationService {
       final now = DateTime.now().millisecondsSinceEpoch;
 
       if (actionId == 'action_taken') {
-        // Mark as taken in SQLite
-        await DatabaseHelper.instance.updateMedication(med.copyWith(isTaken: true));
+        final today = Medication.todayDateKey();
+        final int? updatedRemaining = med.remainingDoses != null
+            ? (med.remainingDoses! - 1).clamp(0, 99999)
+            : null;
+        // Mark as taken for today in SQLite (updateMedication keeps next-day/interval notification scheduled)
+        await DatabaseHelper.instance.updateMedication(
+          med.copyWith(
+            isTaken: true,
+            lastTakenDate: today,
+            remainingDoses: updatedRemaining,
+          ),
+        );
         // Log adherence
         await DatabaseHelper.instance.insertAdherenceLog(
           AdherenceLog(
@@ -335,19 +357,6 @@ class NotificationService {
             scheduledTime: med.scheduledTime,
           ),
         );
-      } else if (actionId == 'action_next_day') {
-        // Log next day dose adherence
-        await DatabaseHelper.instance.insertAdherenceLog(
-          AdherenceLog(
-            medicationId: med.id,
-            medicationName: med.name,
-            action: 'taken_next_day',
-            timestamp: now,
-            scheduledTime: med.scheduledTime,
-          ),
-        );
-        // Reschedule next regular alarm for tomorrow
-        await scheduleMedicationAlarm(med);
       } else if (actionId == 'action_snooze') {
         // Snooze by 10 minutes
         await snoozeMedication(med, minutes: 10);
@@ -361,8 +370,14 @@ class NotificationService {
           ),
         );
       } else if (actionId == 'action_skip') {
-        // Cancel notification and log skip
-        await cancelMedicationAlarm(med.id);
+        // Skip today without decrementing remainingDoses, keep future schedule active
+        final today = Medication.todayDateKey();
+        await DatabaseHelper.instance.updateMedication(
+          med.copyWith(
+            isTaken: true,
+            lastTakenDate: today,
+          ),
+        );
         await DatabaseHelper.instance.insertAdherenceLog(
           AdherenceLog(
             medicationId: med.id,
@@ -390,10 +405,10 @@ class NotificationService {
       _alarmChannel.id,
       _alarmChannel.name,
       channelDescription: _alarmChannel.description,
-      importance: Importance.max,
+      importance: Importance.high,
       priority: Priority.high,
       playSound: true,
-      fullScreenIntent: true,
+      category: AndroidNotificationCategory.reminder,
       visibility: NotificationVisibility.public,
       actions: <AndroidNotificationAction>[
         const AndroidNotificationAction('action_taken', 'TAKEN', showsUserInterface: false, cancelNotification: true),
@@ -404,7 +419,7 @@ class NotificationService {
 
     await _notificationsPlugin.zonedSchedule(
       id: notificationId,
-      title: '⏰ Snoozed Reminder: ${med.name}',
+      title: 'Snoozed Reminder: ${med.name}',
       body: 'Time for ${med.dosage}. Tap to open or choose an action.',
       scheduledDate: snoozeTime,
       notificationDetails: NotificationDetails(android: androidDetails),

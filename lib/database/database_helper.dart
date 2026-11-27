@@ -12,7 +12,7 @@ import '../services/notification_service.dart';
 /// strictly enforcing local mutation timestamps (`updatedAt`) and un-synced status flags (`isSynced = false`).
 class DatabaseHelper {
   static String databaseName = 'medremind.db';
-  static const int _databaseVersion = 1;
+  static const int _databaseVersion = 2;
   static const String tableMedications = 'medications';
   static const String tableHydration = 'daily_hydration';
   static const String tableEmergencyProfile = 'emergency_profile';
@@ -43,6 +43,8 @@ class DatabaseHelper {
   static const String columnIsSynced = 'isSynced';
   static const String columnCustomWarning = 'customWarning';
   static const String columnEmergencySafetyInfo = 'emergencySafetyInfo';
+  static const String columnLastTakenDate = 'lastTakenDate';
+  static const String columnRemainingDoses = 'remainingDoses';
 
   // Hydration Column definitions
   static const String columnHydrationDate = 'date';
@@ -96,6 +98,7 @@ class DatabaseHelper {
       path,
       version: _databaseVersion,
       onCreate: _onCreate,
+      onUpgrade: _onUpgrade,
     );
   }
 
@@ -127,7 +130,9 @@ class DatabaseHelper {
         $columnUpdatedAt INTEGER NOT NULL,
         $columnIsSynced INTEGER NOT NULL DEFAULT 0,
         $columnCustomWarning TEXT,
-        $columnEmergencySafetyInfo TEXT
+        $columnEmergencySafetyInfo TEXT,
+        $columnLastTakenDate TEXT,
+        $columnRemainingDoses INTEGER
       )
     ''');
 
@@ -135,6 +140,31 @@ class DatabaseHelper {
     await _ensureEmergencyProfileTable(db);
     await _ensureAppSettingsTable(db);
     await _ensureAdherenceLogsTable(db);
+  }
+
+  /// Migrates older database schemas forward safely.
+  Future<void> _onUpgrade(Database db, int oldVersion, int newVersion) async {
+    await _ensureMedicationColumns(db);
+    await _ensureHydrationTable(db);
+    await _ensureEmergencyProfileTable(db);
+    await _ensureAppSettingsTable(db);
+    await _ensureAdherenceLogsTable(db);
+  }
+
+  /// Ensures newer medication columns exist on migrated SQLite databases.
+  Future<void> _ensureMedicationColumns(Database db) async {
+    try {
+      await db.execute(
+          'ALTER TABLE $tableMedications ADD COLUMN $columnEmergencySafetyInfo TEXT');
+    } catch (_) {}
+    try {
+      await db.execute(
+          'ALTER TABLE $tableMedications ADD COLUMN $columnLastTakenDate TEXT');
+    } catch (_) {}
+    try {
+      await db.execute(
+          'ALTER TABLE $tableMedications ADD COLUMN $columnRemainingDoses INTEGER');
+    } catch (_) {}
   }
 
   /// Ensures the adherence logs table exists.
@@ -164,9 +194,7 @@ class DatabaseHelper {
   /// Ensures the hydration table exists even if migrated from an earlier SQLite version.
   Future<void> _ensureHydrationTable(Database db) async {
     if (_tablesEnsured) return;
-    try {
-      await db.execute('ALTER TABLE $tableMedications ADD COLUMN $columnEmergencySafetyInfo TEXT');
-    } catch (_) {}
+    await _ensureMedicationColumns(db);
     await db.execute('''
       CREATE TABLE IF NOT EXISTS $tableHydration (
         $columnHydrationDate TEXT PRIMARY KEY,
@@ -245,20 +273,51 @@ class DatabaseHelper {
       whereArgs: [medication.id],
     );
 
-    // Reschedule or update offline alarm for the medication
+    // Reschedule or update recurring local notification for the medication
     try {
-      if (medication.isTaken) {
-        // If marked as taken today, cancel today's alarm to avoid redundant alerts
+      if (medication.isCourseFinished) {
         await NotificationService.instance.cancelMedicationAlarm(medication.id);
       } else {
-        // If un-taken or modified, ensure the scheduled alarm is active
-        await NotificationService.instance.scheduleMedicationAlarm(medication);
+        await NotificationService.instance.scheduleMedicationAlarm(
+          medication,
+          forNextOccurrence: medication.isTaken,
+        );
       }
     } catch (e) {
       debugPrint('Notification rescheduling on update skipped/failed: $e');
     }
 
     return result;
+  }
+
+  /// Resets medications whose `lastTakenDate` is not today back to `isTaken = false`
+  /// unless their course is finished (`remainingDoses == 0`), keeping daily meds reusable.
+  Future<void> resetMedicationsForNewDay() async {
+    final db = await database;
+    await _ensureMedicationColumns(db);
+    final today = Medication.todayDateKey();
+    final meds = await getAllMedications();
+    final now = DateTime.now().millisecondsSinceEpoch;
+
+    for (final med in meds) {
+      if (med.isTaken && !med.isCourseFinished && med.lastTakenDate != today) {
+        await db.update(
+          tableMedications,
+          {
+            columnIsTaken: 0,
+            columnUpdatedAt: now,
+            columnIsSynced: 0,
+          },
+          where: '$columnId = ?',
+          whereArgs: [med.id],
+        );
+        try {
+          await NotificationService.instance.scheduleMedicationAlarm(
+            med.copyWith(isTaken: false),
+          );
+        } catch (_) {}
+      }
+    }
   }
 
   /// Deletes a medication record by its unique ID.
@@ -364,11 +423,12 @@ class DatabaseHelper {
     );
 
     try {
-      if (medication.isTaken) {
+      if (medication.isCourseFinished) {
         await NotificationService.instance.cancelMedicationAlarm(medication.id);
       } else {
         await NotificationService.instance.scheduleMedicationAlarm(
           medication.copyWith(isSynced: true),
+          forNextOccurrence: medication.isTaken,
         );
       }
     } catch (_) {}

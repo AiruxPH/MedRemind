@@ -27,6 +27,12 @@ class Medication {
   /// clinical emergency protocols, and toxicity warnings).
   final String? emergencySafetyInfo;
 
+  /// Local calendar date (YYYY-MM-DD) when the medication was last taken or skipped.
+  final String? lastTakenDate;
+
+  /// Optional total remaining doses/tablets for short courses (`null` = ongoing daily).
+  final int? remainingDoses;
+
   const Medication({
     required this.id,
     required this.name,
@@ -39,17 +45,38 @@ class Medication {
     this.isSynced = false,
     this.customWarning,
     this.emergencySafetyInfo,
+    this.lastTakenDate,
+    this.remainingDoses,
   });
 
-  /// Known high-risk drug keywords (case-insensitive) that require prominent overdose warnings.
-  /// Derived from WHO Model List of Essential Medicines & ISMP High-Alert Medication Guidelines.
+  /// Returns a YYYY-MM-DD date key in local time (defaults to today).
+  static String todayDateKey([DateTime? now]) {
+    final d = now ?? DateTime.now();
+    final m = d.month.toString().padLeft(2, '0');
+    final day = d.day.toString().padLeft(2, '0');
+    return '${d.year}-$m-$day';
+  }
+
+  /// True when this medication has a finite course that has reached 0 remaining doses.
+  bool get isCourseFinished => remainingDoses != null && remainingDoses! <= 0;
+
+  /// Strict hardcoded list of known high-risk drug keywords (case-insensitive).
   static const List<String> highRiskKeywords = [
-    'painkiller',
-    'painkillers',
     'cetirizine',
+    'paracetamol',
+    'acetaminophen',
+    'biogesic',
+    'ibuprofen',
+    'alaxan',
+    'medicol',
+    'mefenamic acid',
+    'mefenamic',
+    'aspirin',
+    'tramadol',
+    'diphenhydramine',
+    'benadryl',
     'oxycodone',
     'hydrocodone',
-    'tramadol',
     'morphine',
     'codeine',
     'fentanyl',
@@ -59,35 +86,38 @@ class Medication {
     'digoxin',
     'insulin',
     'lithium',
-    'aspirin 325',
-    'paracetamol 1000',
-    'acetaminophen 1000',
+    'painkiller',
+    'painkillers',
   ];
 
-  /// Checks if the medication matches known high-risk drug criteria.
-  bool get isHighRisk {
-    if (emergencySafetyInfo != null && emergencySafetyInfo!.trim().isNotEmpty) {
-      return true;
-    }
-    if (customWarning != null && customWarning!.trim().isNotEmpty) {
-      return true;
-    }
-    final lowerName = name.toLowerCase();
+  /// Checks strictly if a drug name matches the hardcoded high-risk list.
+  static bool isHighRiskDrugName(String drugName) {
+    final lowerName = drugName.toLowerCase();
     return highRiskKeywords.any((keyword) => lowerName.contains(keyword));
   }
 
+  /// Checks if the medication matches the strict hardcoded high-risk drug list.
+  /// Decoupled from optional notes, instructions, and legacy safety fields.
+  bool get isHighRisk => isHighRiskDrugName(name);
+
   /// Returns a specific clinical safety warning message for high-risk medications.
   String get overdoseWarning {
-    if (emergencySafetyInfo != null && emergencySafetyInfo!.trim().isNotEmpty) {
-      return emergencySafetyInfo!;
-    }
-    if (customWarning != null && customWarning!.trim().isNotEmpty) {
-      return customWarning!;
-    }
-
     final lowerName = name.toLowerCase();
     if (lowerName.contains('cetirizine')) {
       return 'DO NOT EXCEED 1 TABLET (10mg) IN 24 HOURS. Overdose causes extreme drowsiness, tachycardia, urinary retention, and central nervous system depression.';
+    } else if (lowerName.contains('paracetamol') ||
+        lowerName.contains('acetaminophen') ||
+        lowerName.contains('biogesic')) {
+      return 'MAXIMUM DAILY LIMIT: Do not exceed 4,000 mg (8 x 500mg tablets) in 24 hours. Overdose causes severe liver toxicity.';
+    } else if (lowerName.contains('ibuprofen') ||
+        lowerName.contains('mefenamic') ||
+        lowerName.contains('aspirin') ||
+        lowerName.contains('alaxan') ||
+        lowerName.contains('medicol')) {
+      return 'NSAID SAFETY WARNING: Always take with food. Overdose increases risk of stomach bleeding, kidney injury, and cardiovascular events.';
+    } else if (lowerName.contains('diphenhydramine') ||
+        lowerName.contains('benadryl')) {
+      return 'SEDATIVE & ANTICHOLINERGIC ALERT: Causes marked drowsiness. Do not exceed 300 mg in 24 hours; avoid driving or combining with sedatives.';
     } else if (lowerName.contains('painkiller') ||
         lowerName.contains('oxycodone') ||
         lowerName.contains('hydrocodone') ||
@@ -122,6 +152,10 @@ class Medication {
     bool? isSynced,
     String? customWarning,
     String? emergencySafetyInfo,
+    String? lastTakenDate,
+    int? remainingDoses,
+    bool clearLastTakenDate = false,
+    bool clearRemainingDoses = false,
   }) {
     return Medication(
       id: id ?? this.id,
@@ -135,6 +169,10 @@ class Medication {
       isSynced: isSynced ?? this.isSynced,
       customWarning: customWarning ?? this.customWarning,
       emergencySafetyInfo: emergencySafetyInfo ?? this.emergencySafetyInfo,
+      lastTakenDate:
+          clearLastTakenDate ? null : (lastTakenDate ?? this.lastTakenDate),
+      remainingDoses:
+          clearRemainingDoses ? null : (remainingDoses ?? this.remainingDoses),
     );
   }
 
@@ -153,6 +191,8 @@ class Medication {
       'isSynced': isSynced ? 1 : 0, // SQLite compatibility
       'customWarning': warning,
       'emergencySafetyInfo': warning,
+      'lastTakenDate': lastTakenDate,
+      'remainingDoses': remainingDoses,
     };
   }
 
@@ -176,6 +216,8 @@ class Medication {
           : (map['isSynced'] as bool? ?? false),
       customWarning: safetyInfo,
       emergencySafetyInfo: safetyInfo,
+      lastTakenDate: map['lastTakenDate'] as String?,
+      remainingDoses: (map['remainingDoses'] as num?)?.toInt(),
     );
   }
 
@@ -188,7 +230,7 @@ class Medication {
 
   @override
   String toString() {
-    return 'Medication(id: $id, name: $name, dosage: $dosage, isTaken: $isTaken, updatedAt: $updatedAt, isSynced: $isSynced, isHighRisk: $isHighRisk, emergencySafetyInfo: $emergencySafetyInfo)';
+    return 'Medication(id: $id, name: $name, dosage: $dosage, isTaken: $isTaken, updatedAt: $updatedAt, isSynced: $isSynced, isHighRisk: $isHighRisk, lastTakenDate: $lastTakenDate, remainingDoses: $remainingDoses)';
   }
 
   @override
@@ -204,6 +246,8 @@ class Medication {
         other.isTaken == isTaken &&
         other.updatedAt == updatedAt &&
         other.isSynced == isSynced &&
+        other.lastTakenDate == lastTakenDate &&
+        other.remainingDoses == remainingDoses &&
         (other.emergencySafetyInfo == emergencySafetyInfo ||
             other.customWarning == customWarning);
   }
@@ -220,6 +264,8 @@ class Medication {
       isTaken,
       updatedAt,
       isSynced,
+      lastTakenDate,
+      remainingDoses,
       emergencySafetyInfo ?? customWarning,
     );
   }
