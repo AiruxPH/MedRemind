@@ -424,26 +424,24 @@ class _MedicationCardState extends State<MedicationCard> {
   }
 
   Widget _buildMarkTakenButton(AppThemePalette palette, bool isDark) {
-    return SizedBox(
-      height: 44,
-      child: ElevatedButton(
-        onPressed: widget.onToggleTaken,
-        style: ElevatedButton.styleFrom(
-          backgroundColor: palette.primary(isDark),
-          foregroundColor: palette.onPrimary(isDark),
-          elevation: 1.5,
-          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(12),
-          ),
+    return ElevatedButton(
+      onPressed: widget.onToggleTaken,
+      style: ElevatedButton.styleFrom(
+        backgroundColor: palette.primary(isDark),
+        foregroundColor: palette.onPrimary(isDark),
+        elevation: 1.5,
+        minimumSize: const Size(0, 44),
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(12),
         ),
-        child: const Text(
-          'MARK TAKEN',
-          style: TextStyle(
-            fontSize: 12.5,
-            fontWeight: FontWeight.w900,
-            letterSpacing: 0.4,
-          ),
+      ),
+      child: const Text(
+        'MARK TAKEN',
+        style: TextStyle(
+          fontSize: 12.5,
+          fontWeight: FontWeight.w900,
+          letterSpacing: 0.4,
         ),
       ),
     );

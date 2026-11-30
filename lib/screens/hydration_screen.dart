@@ -74,9 +74,11 @@ class _HydrationScreenState extends State<HydrationScreen> {
           children: [
             const Icon(Icons.water_drop_rounded, color: Colors.white, size: 20),
             const SizedBox(width: 8),
-            Text(
-              count == 1 ? '+1 Glass (250 ml) logged!' : '+$count Glasses (500 ml) logged!',
-              style: const TextStyle(fontWeight: FontWeight.bold, color: Colors.white),
+            Expanded(
+              child: Text(
+                count == 1 ? '+1 Glass (250 ml) logged!' : '+$count Glasses (500 ml) logged!',
+                style: const TextStyle(fontWeight: FontWeight.bold, color: Colors.white),
+              ),
             ),
           ],
         ),
@@ -335,22 +337,26 @@ class _HydrationScreenState extends State<HydrationScreen> {
                       children: [
                         Expanded(
                           flex: 3,
-                          child: SizedBox(
-                            height: 64,
+                          child: ConstrainedBox(
+                            constraints: const BoxConstraints(minHeight: 60),
                             child: ElevatedButton.icon(
                               onPressed: () => _addGlasses(1),
-                              icon: const Icon(Icons.add_circle, size: 28),
-                              label: const Text(
-                                '+1 GLASS (250 ML)',
-                                style: TextStyle(
-                                  fontSize: 16,
-                                  fontWeight: FontWeight.w900,
-                                  letterSpacing: 0.5,
+                              icon: const Icon(Icons.add_circle, size: 26),
+                              label: const FittedBox(
+                                fit: BoxFit.scaleDown,
+                                child: Text(
+                                  '+1 GLASS (250 ML)',
+                                  style: TextStyle(
+                                    fontSize: 15.5,
+                                    fontWeight: FontWeight.w900,
+                                    letterSpacing: 0.4,
+                                  ),
                                 ),
                               ),
                               style: ElevatedButton.styleFrom(
                                 backgroundColor: palette.primary(isDark),
                                 foregroundColor: palette.onPrimary(isDark),
+                                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 14),
                                 elevation: 2,
                                 shape: RoundedRectangleBorder(
                                   borderRadius: BorderRadius.circular(16),
@@ -362,21 +368,25 @@ class _HydrationScreenState extends State<HydrationScreen> {
                         const SizedBox(width: 10),
                         Expanded(
                           flex: 2,
-                          child: SizedBox(
-                            height: 64,
+                          child: ConstrainedBox(
+                            constraints: const BoxConstraints(minHeight: 60),
                             child: ElevatedButton.icon(
                               onPressed: () => _addGlasses(2),
-                              icon: const Icon(Icons.local_drink_rounded, size: 24),
-                              label: const Text(
-                                '+2 BOTTLE',
-                                style: TextStyle(
-                                  fontSize: 14,
-                                  fontWeight: FontWeight.w900,
+                              icon: const Icon(Icons.local_drink_rounded, size: 22),
+                              label: const FittedBox(
+                                fit: BoxFit.scaleDown,
+                                child: Text(
+                                  '+2 BOTTLE',
+                                  style: TextStyle(
+                                    fontSize: 14,
+                                    fontWeight: FontWeight.w900,
+                                  ),
                                 ),
                               ),
                               style: ElevatedButton.styleFrom(
                                 backgroundColor: palette.accentSoft(isDark),
                                 foregroundColor: palette.primary(isDark),
+                                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 14),
                                 elevation: 1,
                                 side: BorderSide(color: palette.primary(isDark), width: 1.8),
                                 shape: RoundedRectangleBorder(
@@ -469,12 +479,14 @@ class _HydrationScreenState extends State<HydrationScreen> {
                             color: palette.textSecondary(isDark),
                           ),
                           const SizedBox(width: 8),
-                          Text(
-                            'Saved on this device • No internet needed',
-                            style: TextStyle(
-                              fontSize: 13,
-                              fontWeight: FontWeight.w700,
-                              color: palette.textSecondary(isDark),
+                          Flexible(
+                            child: Text(
+                              'Saved on this device • No internet needed',
+                              style: TextStyle(
+                                fontSize: 13,
+                                fontWeight: FontWeight.w700,
+                                color: palette.textSecondary(isDark),
+                              ),
                             ),
                           ),
                         ],
@@ -521,7 +533,7 @@ class _HydrationScreenState extends State<HydrationScreen> {
                   borderRadius: BorderRadius.circular(10),
                 ),
                 child: Icon(
-                  Icons.alarm_on_rounded,
+                  Icons.notifications_active_rounded,
                   size: 24,
                   color: _remindersEnabled
                       ? palette.primary(isDark)

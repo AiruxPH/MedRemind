@@ -215,9 +215,11 @@ class _MedicationDashboardScreenState extends State<MedicationDashboardScreen> {
                           children: [
                             Icon(Icons.water_drop_rounded, color: Colors.white, size: 20),
                             SizedBox(width: 8),
-                            Text(
-                              '💧 1 Glass of water logged with dose!',
-                              style: TextStyle(fontWeight: FontWeight.bold, color: Colors.white),
+                            Expanded(
+                              child: Text(
+                                '💧 1 Glass of water logged with dose!',
+                                style: TextStyle(fontWeight: FontWeight.bold, color: Colors.white),
+                              ),
                             ),
                           ],
                         ),
@@ -696,7 +698,7 @@ class _MedicationDashboardScreenState extends State<MedicationDashboardScreen> {
     // Delivery Form: 'Tablet', 'Inhaler', 'Skin Patch', 'Injection', 'Liquid Drops'
     String selectedMedicineType = existing?.category ?? 'Tablet';
 
-    // Schedule Type: 'daily' (Every 1 Day), 'time' (Notification Time), 'interval' (Every X Hours)
+    // Schedule Type: 'daily' (Every 1 Day), 'interval' (Every X Hours)
     String scheduleType = 'daily';
     int selectedIntervalHours = 8;
     TimeOfDay selectedSpecificTime = const TimeOfDay(hour: 8, minute: 0);
@@ -711,7 +713,7 @@ class _MedicationDashboardScreenState extends State<MedicationDashboardScreen> {
           selectedIntervalHours = int.parse(m.group(1)!);
         }
       } else {
-        scheduleType = lowerSched.startsWith('every 1 day') ? 'daily' : 'time';
+        scheduleType = 'daily';
         final timeMatch = RegExp(r'(\d{1,2}):(\d{2})').firstMatch(rawSched);
         if (timeMatch != null) {
           int h = int.parse(timeMatch.group(1)!);
@@ -818,16 +820,14 @@ class _MedicationDashboardScreenState extends State<MedicationDashboardScreen> {
                 selectedMedicineType = suggestion.category;
 
                 final sched = suggestion.defaultSchedule;
-                if (sched != null && sched.startsWith('Every 1 Day')) {
-                  scheduleType = 'daily';
-                } else if (sched != null && sched.startsWith('Every')) {
+                if (sched != null && sched.contains('Hour')) {
                   scheduleType = 'interval';
                   final match = RegExp(r'(\d+)').firstMatch(sched);
                   if (match != null) {
                     selectedIntervalHours = int.parse(match.group(1)!);
                   }
                 } else {
-                  scheduleType = 'time';
+                  scheduleType = 'daily';
                 }
               });
             }
@@ -970,9 +970,7 @@ class _MedicationDashboardScreenState extends State<MedicationDashboardScreen> {
                                           instructionController.text = preset.defaultInstructions;
                                           selectedMedicineType = preset.category;
 
-                                          if (preset.defaultSchedule.startsWith('Every 1 Day')) {
-                                            scheduleType = 'daily';
-                                          } else if (preset.defaultSchedule.startsWith('Every')) {
+                                          if (preset.defaultSchedule.contains('Hour')) {
                                             scheduleType = 'interval';
                                             final match = RegExp(r'(\d+)')
                                                 .firstMatch(preset.defaultSchedule);
@@ -981,7 +979,7 @@ class _MedicationDashboardScreenState extends State<MedicationDashboardScreen> {
                                                   int.parse(match.group(1)!);
                                             }
                                           } else {
-                                            scheduleType = 'time';
+                                            scheduleType = 'daily';
                                           }
                                         });
                                       },
@@ -1425,7 +1423,7 @@ class _MedicationDashboardScreenState extends State<MedicationDashboardScreen> {
                                 borderRadius: BorderRadius.circular(8),
                                 child: Row(
                                   children: [
-                                    Icon(Icons.alarm_rounded, size: 20, color: titleColor),
+                                    Icon(Icons.notifications_active_rounded, size: 20, color: titleColor),
                                     const SizedBox(width: 8),
                                     Expanded(
                                       child: Column(
@@ -1452,7 +1450,7 @@ class _MedicationDashboardScreenState extends State<MedicationDashboardScreen> {
                                     ),
                                     const Tooltip(
                                       triggerMode: TooltipTriggerMode.tap,
-                                      message: 'Set recurring daily frequency, exact alarm time, or interval in hours.',
+                                      message: 'Set a recurring daily notification time or an interval in hours.',
                                       child: Icon(Icons.help_outline_rounded, size: 20, color: Color(0xFF64748B)),
                                     ),
                                     const SizedBox(width: 6),
@@ -1466,7 +1464,7 @@ class _MedicationDashboardScreenState extends State<MedicationDashboardScreen> {
                               ),
                               if (isScheduleExpanded) ...[
                                 const SizedBox(height: 10),
-                                // 3 Category Selector Tabs
+                                // 2 Category Selector Tabs
                                 Row(
                                   children: [
                                     Expanded(
@@ -1488,45 +1486,12 @@ class _MedicationDashboardScreenState extends State<MedicationDashboardScreen> {
                                             ),
                                           ),
                                           child: Text(
-                                            'Every 1 Day',
+                                            'Daily',
                                             textAlign: TextAlign.center,
                                             style: TextStyle(
                                               fontSize: 12,
                                               fontWeight: FontWeight.w800,
                                               color: scheduleType == 'daily'
-                                                  ? Colors.white
-                                                  : (isDark ? const Color(0xFFCBD5E1) : const Color(0xFF334155)),
-                                            ),
-                                          ),
-                                        ),
-                                      ),
-                                    ),
-                                    const SizedBox(width: 6),
-                                    Expanded(
-                                      child: InkWell(
-                                        onTap: () => setModalState(() => scheduleType = 'time'),
-                                        borderRadius: BorderRadius.circular(8),
-                                        child: Container(
-                                          padding: const EdgeInsets.symmetric(vertical: 8),
-                                          decoration: BoxDecoration(
-                                            color: scheduleType == 'time'
-                                                ? (isDark ? const Color(0xFF0284C7) : const Color(0xFF0F172A))
-                                                : (isDark ? const Color(0xFF1E293B) : Colors.white),
-                                            borderRadius: BorderRadius.circular(8),
-                                            border: Border.all(
-                                              color: scheduleType == 'time'
-                                                  ? (isDark ? const Color(0xFF0284C7) : const Color(0xFF0F172A))
-                                                  : (isDark ? const Color(0xFF334155) : const Color(0xFFCBD5E1)),
-                                              width: 1.5,
-                                            ),
-                                          ),
-                                          child: Text(
-                                            'Alarm Time',
-                                            textAlign: TextAlign.center,
-                                            style: TextStyle(
-                                              fontSize: 12,
-                                              fontWeight: FontWeight.w800,
-                                              color: scheduleType == 'time'
                                                   ? Colors.white
                                                   : (isDark ? const Color(0xFFCBD5E1) : const Color(0xFF334155)),
                                             ),
@@ -1581,7 +1546,7 @@ class _MedicationDashboardScreenState extends State<MedicationDashboardScreen> {
                                       border: Border.all(color: isDark ? const Color(0xFF334155) : const Color(0xFFBFDBFE)),
                                     ),
                                     child: Text(
-                                      'Repeats once daily every 1 day (e.g. Benadryl, Cetirizine, daily vitamins). Has next-day dose button.',
+                                      'Repeats once daily at your chosen notification time.',
                                       style: TextStyle(
                                         fontSize: 11.5,
                                         fontWeight: FontWeight.w700,
@@ -1594,7 +1559,7 @@ class _MedicationDashboardScreenState extends State<MedicationDashboardScreen> {
                                       final picked = await showTimePicker(
                                         context: ctx,
                                         initialTime: selectedSpecificTime,
-                                        helpText: 'SELECT DAILY ALARM TIME',
+                                        helpText: 'SELECT DAILY NOTIFICATION TIME',
                                       );
                                       if (picked != null) {
                                         setModalState(() {
@@ -1617,7 +1582,7 @@ class _MedicationDashboardScreenState extends State<MedicationDashboardScreen> {
                                         mainAxisAlignment: MainAxisAlignment.spaceBetween,
                                         children: [
                                           Text(
-                                            'Daily Alarm Time:',
+                                            'Daily Notification Time:',
                                             style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w700, color: titleColor),
                                           ),
                                           Row(
@@ -1629,57 +1594,6 @@ class _MedicationDashboardScreenState extends State<MedicationDashboardScreen> {
                                                 formatClockTime(selectedSpecificTime),
                                                 style: TextStyle(
                                                   fontSize: 15,
-                                                  fontWeight: FontWeight.w900,
-                                                  color: isDark ? const Color(0xFF38BDF8) : const Color(0xFF0F172A),
-                                                ),
-                                              ),
-                                            ],
-                                          ),
-                                        ],
-                                      ),
-                                    ),
-                                  ),
-                                ] else if (scheduleType == 'time') ...[
-                                  // Exact Alarm Time Picker
-                                  InkWell(
-                                    onTap: () async {
-                                      final picked = await showTimePicker(
-                                        context: ctx,
-                                        initialTime: selectedSpecificTime,
-                                        helpText: 'SELECT ALARM TIME',
-                                      );
-                                      if (picked != null) {
-                                        setModalState(() {
-                                          selectedSpecificTime = picked;
-                                        });
-                                      }
-                                    },
-                                    borderRadius: BorderRadius.circular(10),
-                                    child: Container(
-                                      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-                                      decoration: BoxDecoration(
-                                        color: isDark ? const Color(0xFF1E293B) : Colors.white,
-                                        borderRadius: BorderRadius.circular(10),
-                                        border: Border.all(
-                                          color: isDark ? const Color(0xFF334155) : const Color(0xFF0F172A),
-                                          width: 1.8,
-                                        ),
-                                      ),
-                                      child: Row(
-                                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                                        children: [
-                                          Text(
-                                            'Alarm Clock Time:',
-                                            style: TextStyle(fontSize: 14, fontWeight: FontWeight.w700, color: titleColor),
-                                          ),
-                                          Row(
-                                            children: [
-                                              Icon(Icons.access_time_filled, size: 18, color: isDark ? const Color(0xFF38BDF8) : const Color(0xFF0F172A)),
-                                              const SizedBox(width: 6),
-                                              Text(
-                                                formatClockTime(selectedSpecificTime),
-                                                style: TextStyle(
-                                                  fontSize: 16,
                                                   fontWeight: FontWeight.w900,
                                                   color: isDark ? const Color(0xFF38BDF8) : const Color(0xFF0F172A),
                                                 ),
@@ -2140,7 +2054,7 @@ class _MedicationDashboardScreenState extends State<MedicationDashboardScreen> {
                       ),
                     ] else ...[
                       Text(
-                        'Sign in with your Google Account to back up and synchronize your medication schedule, today\'s progress, and emergency profile online via Firebase.',
+                        'Sign in with your Google Account to back up and synchronize your medication schedule and today\'s progress online via Firebase.',
                         style: TextStyle(
                           fontSize: 13.5,
                           fontWeight: FontWeight.w600,

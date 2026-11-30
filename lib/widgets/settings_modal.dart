@@ -32,12 +32,14 @@ class SettingsModal extends StatelessWidget {
                 size: 26,
               ),
               const SizedBox(width: 10),
-              Text(
-                'App Settings',
-                style: TextStyle(
-                  fontWeight: FontWeight.w900,
-                  fontSize: 20,
-                  color: palette.textPrimary(isDark),
+              Expanded(
+                child: Text(
+                  'App Settings',
+                  style: TextStyle(
+                    fontWeight: FontWeight.w900,
+                    fontSize: 20,
+                    color: palette.textPrimary(isDark),
+                  ),
                 ),
               ),
             ],
@@ -250,15 +252,18 @@ class SettingsModal extends StatelessWidget {
               width: 1.5,
             ),
           ),
-          child: Text(
-            label,
-            textAlign: TextAlign.center,
-            style: TextStyle(
-              fontSize: 13,
-              fontWeight: FontWeight.w800,
-              color: isSelected
-                  ? palette.onPrimary(isDark)
-                  : palette.textSecondary(isDark),
+          child: FittedBox(
+            fit: BoxFit.scaleDown,
+            child: Text(
+              label,
+              textAlign: TextAlign.center,
+              style: TextStyle(
+                fontSize: 13,
+                fontWeight: FontWeight.w800,
+                color: isSelected
+                    ? palette.onPrimary(isDark)
+                    : palette.textSecondary(isDark),
+              ),
             ),
           ),
         ),

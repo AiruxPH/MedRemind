@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../services/notification_service.dart';
 import '../services/theme_controller.dart';
 import 'hydration_screen.dart';
 import 'medication_dashboard_screen.dart';
@@ -32,6 +33,9 @@ class _MainAppShellState extends State<MainAppShell> {
   void initState() {
     super.initState();
     _currentIndex = widget.initialTabIndex.clamp(0, 2);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      NotificationService.instance.requestPermissions();
+    });
   }
 
   void _onTabTapped(int index) {

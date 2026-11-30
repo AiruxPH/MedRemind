@@ -2,6 +2,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:sqflite/sqflite.dart';
 import 'package:sqflite_common_ffi_web/sqflite_ffi_web.dart';
+import 'database/database_helper.dart';
 import 'screens/main_app_shell.dart';
 import 'screens/welcome_onboarding_screen.dart';
 import 'services/firebase_sync_service.dart';
@@ -15,9 +16,9 @@ void main() async {
   }
   await ThemeController.instance.loadSavedPreferences();
   await NotificationService.instance.initialize();
-  await NotificationService.instance.requestPermissions();
   await FirebaseSyncService.instance.initialize();
-  runApp(const MedRemindApp());
+  final onboardingDone = await DatabaseHelper.instance.getAppSetting('onboarding_completed');
+  runApp(MedRemindApp(showOnboarding: onboardingDone != 'true'));
 }
 
 /// MedRemind Application Entry Point.

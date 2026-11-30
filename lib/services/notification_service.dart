@@ -150,11 +150,11 @@ class NotificationService {
     debugPrint('Synchronized clock check -> Device: $deviceNow | TimeZone: $tzNow');
   }
 
-  /// Explicitly requests 'exact alarm' and 'notification' permissions on Android 13+ (API 33+).
-  /// Returns a map with the granted statuses.
+  /// Explicitly requests 'notification' permissions on Android 13+ (API 33+).
+  /// Standard local notifications only — does not request exact alarm permissions.
   Future<Map<String, bool>> requestPermissions() async {
     if (!isPlatformAvailable || kIsWeb || defaultTargetPlatform != TargetPlatform.android) {
-      return {'notifications': true, 'exactAlarms': true};
+      return {'notifications': true, 'exactAlarms': false};
     }
 
     final androidImplementation = _notificationsPlugin
@@ -164,21 +164,15 @@ class NotificationService {
       return {'notifications': false, 'exactAlarms': false};
     }
 
-    // 1. Request POST_NOTIFICATIONS permission for Android 13+ (API 33+)
+    // Request POST_NOTIFICATIONS permission for Android 13+ (API 33+)
     final bool? notificationsGranted =
         await androidImplementation.requestNotificationsPermission();
 
-    // 2. Request SCHEDULE_EXACT_ALARM permission for Android 13+ / 14+ (API 33+/34+)
-    final bool? exactAlarmsGranted =
-        await androidImplementation.requestExactAlarmsPermission();
-
-    debugPrint(
-      'Permissions granted -> Notifications: $notificationsGranted, ExactAlarms: $exactAlarmsGranted',
-    );
+    debugPrint('Permissions granted -> Notifications: $notificationsGranted');
 
     return {
       'notifications': notificationsGranted ?? false,
-      'exactAlarms': exactAlarmsGranted ?? false,
+      'exactAlarms': false,
     };
   }
 
@@ -299,30 +293,16 @@ class NotificationService {
         body: notificationBody,
         scheduledDate: scheduledDate,
         notificationDetails: notificationDetails,
-        androidScheduleMode: AndroidScheduleMode.exactAllowWhileIdle,
+        androidScheduleMode: AndroidScheduleMode.inexactAllowWhileIdle,
         matchDateTimeComponents: isInterval ? null : DateTimeComponents.time,
         payload: med.id,
       );
 
       debugPrint(
-        'Successfully scheduled alarm for ${med.name} at $scheduledDate (ID: $notificationId)',
+        'Successfully scheduled notification for ${med.name} at $scheduledDate (ID: $notificationId)',
       );
     } catch (e) {
-      debugPrint('Exact alarm scheduling failed ($e), falling back to inexactAllowWhileIdle');
-      try {
-        await _notificationsPlugin.zonedSchedule(
-          id: notificationId,
-          title: notificationTitle,
-          body: notificationBody,
-          scheduledDate: scheduledDate,
-          notificationDetails: notificationDetails,
-          androidScheduleMode: AndroidScheduleMode.inexactAllowWhileIdle,
-          matchDateTimeComponents: isInterval ? null : DateTimeComponents.time,
-          payload: med.id,
-        );
-      } catch (err) {
-        debugPrint('Fallback scheduling failed: $err');
-      }
+      debugPrint('Notification scheduling failed: $e');
     }
   }
 
@@ -423,7 +403,7 @@ class NotificationService {
       body: 'Time for ${med.dosage}. Tap to open or choose an action.',
       scheduledDate: snoozeTime,
       notificationDetails: NotificationDetails(android: androidDetails),
-      androidScheduleMode: AndroidScheduleMode.exactAllowWhileIdle,
+      androidScheduleMode: AndroidScheduleMode.inexactAllowWhileIdle,
       payload: med.id,
     );
   }
@@ -545,23 +525,12 @@ class NotificationService {
         body: 'Drink 1 glass (250 ml) to stay on track with your daily goal.',
         scheduledDate: scheduledDate,
         notificationDetails: NotificationDetails(android: androidDetails),
-        androidScheduleMode: AndroidScheduleMode.exactAllowWhileIdle,
+        androidScheduleMode: AndroidScheduleMode.inexactAllowWhileIdle,
         payload: 'hydration_reminder',
       );
       debugPrint('Hydration reminder scheduled for $scheduledDate (Interval: $intervalHours hrs)');
     } catch (e) {
-      debugPrint('Hydration exact alarm failed ($e), falling back to inexact');
-      try {
-        await _notificationsPlugin.zonedSchedule(
-          id: hydrationNotificationId,
-          title: '💧 Time for a Glass of Water',
-          body: 'Drink 1 glass (250 ml) to stay on track with your daily goal.',
-          scheduledDate: scheduledDate,
-          notificationDetails: NotificationDetails(android: androidDetails),
-          androidScheduleMode: AndroidScheduleMode.inexactAllowWhileIdle,
-          payload: 'hydration_reminder',
-        );
-      } catch (_) {}
+      debugPrint('Hydration scheduling failed: $e');
     }
   }
 
@@ -604,7 +573,7 @@ class NotificationService {
         body: 'Time for your glass of water (250 ml). Tap "+1 DRANK" to log.',
         scheduledDate: scheduledDate,
         notificationDetails: NotificationDetails(android: androidDetails),
-        androidScheduleMode: AndroidScheduleMode.exactAllowWhileIdle,
+        androidScheduleMode: AndroidScheduleMode.inexactAllowWhileIdle,
         payload: 'hydration_reminder',
       );
     } catch (_) {}
